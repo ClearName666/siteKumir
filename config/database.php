@@ -10,19 +10,87 @@ if (!isset($cache) || !($cache instanceof Cache)) {
     $cache = new Cache();
 }
 
+/**
+ * Нативная загрузка переменных из файла .env в корне сайта (без внешних зависимостей)
+ */
+(static function (): void {
+    $candidates = [
+        dirname(__DIR__) . '/.env',
+        dirname(__DIR__, 2) . '/.env',
+    ];
+
+    foreach ($candidates as $envFile) {
+        if (!is_file($envFile) || !is_readable($envFile)) {
+            continue;
+        }
+
+        $lines = @file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        if (!is_array($lines)) {
+            break;
+        }
+
+        foreach ($lines as $rawLine) {
+            $line = trim(ltrim($rawLine, "\xEF\xBB\xBF"));
+            if ($line === '' || str_starts_with($line, '#') || str_starts_with($line, ';')) {
+                continue;
+            }
+            if (str_starts_with($line, 'export ')) {
+                $line = trim(substr($line, 7));
+            }
+
+            $eqPos = strpos($line, '=');
+            if ($eqPos === false) {
+                continue;
+            }
+
+            $key = trim(substr($line, 0, $eqPos));
+            if ($key === '' || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $key)) {
+                continue;
+            }
+
+            $val = trim(substr($line, $eqPos + 1));
+            $len = strlen($val);
+            if ($len >= 2 && (($val[0] === '"' && $val[$len - 1] === '"') || ($val[0] === "'" && $val[$len - 1] === "'"))) {
+                $val = substr($val, 1, -1);
+            } else {
+                $commentPos = strpos($val, ' #');
+                if ($commentPos !== false) {
+                    $val = rtrim(substr($val, 0, $commentPos));
+                }
+            }
+
+            if (getenv($key) === false && !array_key_exists($key, $_ENV)) {
+                $_ENV[$key] = $val;
+                if (function_exists('putenv')) {
+                    @putenv("{$key}={$val}");
+                }
+            }
+        }
+        break;
+    }
+})();
+
+$readEnv = static function (string $key, string $default): string {
+    if (array_key_exists($key, $_ENV) && is_scalar($_ENV[$key])) {
+        return (string)$_ENV[$key];
+    }
+    $val = getenv($key);
+    return ($val !== false) ? (string)$val : $default;
+};
+
 if (!defined('DB_HOST')) {
-    define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
+    define('DB_HOST', $readEnv('DB_HOST', 'localhost') ?: 'localhost');
 }
 if (!defined('DB_USER')) {
-    define('DB_USER', getenv('DB_USER') ?: 'root');
+    define('DB_USER', $readEnv('DB_USER', 'root') ?: 'root');
 }
 if (!defined('DB_PASS')) {
-    $envPass = getenv('DB_PASS');
-    define('DB_PASS', $envPass !== false ? $envPass : 'password');
+    define('DB_PASS', $readEnv('DB_PASS', 'password'));
 }
 if (!defined('DB_NAME')) {
-    define('DB_NAME', getenv('DB_NAME') ?: 'ntc-kumir');
+    define('DB_NAME', $readEnv('DB_NAME', 'ntc-kumir') ?: 'ntc-kumir');
 }
+unset($readEnv);
 
 function getDBConnection(): mysqli {
     static $conn = null;
