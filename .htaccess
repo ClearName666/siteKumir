@@ -1,0 +1,48 @@
+# Запрет листинга директорий
+Options -Indexes
+
+# Страница 404
+ErrorDocument 404 /404.php
+
+# Безопасные HTTP-заголовки
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+</IfModule>
+
+# Защита скрытых и служебных файлов (.git, .env, .cache, .sql, .log)
+<FilesMatch "(^\.|\.(cache|sql|log|bak|ini|env|sh)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Маршрутизация sitemap.xml -> sitemap.php и блокировка прямого доступа к служебным папкам
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(config|cache|includes)(/|$) - [F,L]
+    RewriteRule ^sitemap\.xml$ sitemap.php [L]
+</IfModule>
+
+# Сжатие статики для ускорения загрузки
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css application/xml application/javascript application/json image/svg+xml
+</IfModule>
+
+# Кэширование статических ресурсов в браузере
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 30 days"
+    ExpiresByType application/javascript "access plus 30 days"
+    ExpiresByType image/webp "access plus 90 days"
+    ExpiresByType image/png "access plus 90 days"
+    ExpiresByType image/jpeg "access plus 90 days"
+    ExpiresByType image/svg+xml "access plus 90 days"
+    ExpiresByType font/woff2 "access plus 1 year"
+</IfModule>

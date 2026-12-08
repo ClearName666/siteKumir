@@ -1,0 +1,640 @@
+:root {
+    --primary-blue: #1d4ed8;
+    --dark-blue: #073b8a;
+    --news-primary: #1d4ed8;
+    --news-dark: #073b8a;
+    --news-light: #eff6ff;
+    --contacts-primary: #1d4ed8;
+    --contacts-dark: #073b8a;
+    --contacts-light: #eff6ff;
+    --text-dark: #0f2942;
+    --text-light: #64748b;
+    --text-gray: #475569;
+    --bg-white-semi: rgba(255, 255, 255, 0.82);
+    --bg-white-strong: rgba(255, 255, 255, 0.92);
+    --bg-white-card: rgba(255, 255, 255, 0.90);
+    --bg-overlay: rgba(255, 255, 255, 0.55);
+    --shadow-sm: 0 10px 28px rgba(11, 34, 78, 0.08);
+    --shadow-map: 0 16px 40px rgba(11, 34, 78, 0.11);
+    --shadow-purple: 0 16px 34px rgba(29, 78, 216, 0.16);
+    --shadow-btn: 0 10px 24px rgba(6, 49, 117, 0.28);
+    --border-light: 1.5px solid rgba(148, 163, 184, 0.34);
+    --border-section: 2px solid var(--contacts-light);
+    --border-purple: 2px solid var(--contacts-primary);
+    --radius-sm: 8px;
+    --radius-md: 10px;
+    --radius-card: 16px;
+    --radius-lg: 20px;
+    --radius-badge: 20px;
+    --radius-btn: 999px;
+    --transition-smooth: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    --transition-card: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body {
+    position: relative;
+    z-index: 0;
+    min-height: 100vh;
+}
+
+.contacts-page {
+    position: relative;
+    z-index: 1;
+    padding: 115px 0 60px;
+}
+
+.container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 20px;
+}
+
+.page-header {
+    text-align: center;
+    margin-bottom: 40px;
+    animation: fadeInUp 0.8s ease;
+}
+
+.page-title {
+    font-size: 2.5rem;
+    color: var(--site-heading, var(--text-dark));
+    margin-bottom: 0.5rem;
+    font-weight: 700;
+    position: relative;
+    display: inline-block;
+}
+
+.page-title::after {
+    content: '';
+    position: absolute;
+    bottom: -10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 80px;
+    height: 3px;
+    background: var(--contacts-primary);
+    border-radius: 2px;
+}
+
+.page-description {
+    font-size: 1rem;
+    color: var(--site-subheading, var(--text-dark));
+    max-width: 600px;
+    margin: 1.5rem auto 0;
+    line-height: 1.5;
+}
+
+.contacts-map-wrapper {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2rem;
+    align-items: stretch; /* это по умолчанию, но добавим явно */
+}
+
+.contacts-col,
+.map-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column; /* чтобы дочерние элементы растягивались */
+    min-width: 280px;
+}
+
+.contacts-col {
+    order: 1;
+}
+
+.map-col {
+    order: 2;
+}
+
+.section-title {
+    font-size: 1.6rem;
+    color: var(--text-dark);
+    margin-bottom: 1.25rem;
+    padding-bottom: 0.3rem;
+}
+
+.contacts-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+    align-content: start; /* чтобы элементы не растягивались по сетке, а прижимались к верху */
+}
+
+.contact-item {
+    background: var(--bg-white-semi);
+    backdrop-filter: blur(10px);
+    border-radius: var(--radius-card);
+    padding: 0.9rem 1rem;
+    display: flex;
+    gap: 0.8rem;
+    align-items: flex-start;
+    box-shadow: var(--shadow-sm);
+    transition: var(--transition-card);
+    border-left: 3px solid var(--contacts-primary);
+}
+
+.contact-item:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-purple);
+    border-left-width: 5px;
+}
+
+.contact-icon {
+    font-size: 1.3rem;
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+}
+
+.contact-content {
+    flex: 1;
+}
+
+.contact-title {
+    font-size: 0.9rem;
+    color: var(--text-dark);
+    margin-bottom: 0.25rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.contact-value {
+    color: var(--text-gray);
+    text-decoration: none;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    transition: color 0.3s;
+    word-break: break-word;
+}
+
+.contact-value:hover {
+    color: var(--contacts-primary);
+}
+
+/* Контейнер карты должен занимать всё свободное место */
+.map-container {
+    flex: 1;             /* растягивается на всю высоту колонки */
+    min-height: 300px;   /* минимальная высота, если контактов мало */
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-map);
+    position: relative;
+}
+#yandex-map {
+    width: 100%;
+    height: 100%;
+}
+
+.map-container .map-overlay {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    right: auto;
+    bottom: auto;
+    height: auto;
+}
+.map-info-card {
+    background: rgba(0, 0, 0, 0.1) !important;
+    backdrop-filter: blur(20px) !important;
+    -webkit-backdrop-filter: blur(20px) !important;
+    border-radius: var(--radius-card);
+    padding: 0.75rem 1rem;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    width: fit-content;
+    min-width: 220px;
+    max-width: 260px;
+    pointer-events: auto;
+}
+
+.map-info-title {
+    font-size: 0.95rem;
+    color: var(--text-dark);
+    margin-bottom: 0.2rem;
+    font-weight: 600;
+}
+
+.map-address {
+    color: var(--text-gray);
+    font-size: 0.75rem;
+    line-height: 1.3;
+    margin-bottom: 0.6rem;
+}
+
+.map-actions {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.map-btn {
+    padding: 0.3rem 0.6rem;
+    background: var(--contacts-primary);
+    color: white;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-size: 0.7rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: var(--transition-smooth);
+    text-decoration: none;
+    display: inline-block;
+    white-space: nowrap;
+    text-align: center;
+    flex: 1;
+}
+
+.map-btn:hover {
+    background: var(--contacts-dark);
+    transform: translateY(-1px);
+}
+
+.offices-section {
+    margin-bottom: 2rem;
+}
+
+.offices-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1.5rem;
+}
+
+.office-card {
+    background: var(--bg-white-semi);
+    backdrop-filter: blur(10px);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+    transition: var(--transition-card);
+}
+
+.office-card.main-office {
+    border: 1px solid var(--contacts-primary);
+    transform: scale(1.01);
+}
+
+.office-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-purple);
+}
+
+.office-header {
+    background: linear-gradient(135deg, var(--contacts-primary), var(--contacts-dark));
+    color: white;
+    padding: 1rem 1.2rem;
+    position: relative;
+}
+
+.office-city {
+    font-size: 1.2rem;
+    margin: 0;
+    font-weight: 600;
+}
+
+.office-badge {
+    position: absolute;
+    top: 0.7rem;
+    right: 0.7rem;
+    background: white;
+    color: var(--contacts-primary);
+    padding: 0.2rem 0.6rem;
+    border-radius: var(--radius-badge);
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+
+.office-content {
+    padding: 1rem 1.2rem;
+}
+
+.office-content p {
+    margin: 0.5rem 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    color: var(--text-gray);
+    font-size: 0.85rem;
+}
+
+.office-content a {
+    color: var(--contacts-primary);
+    text-decoration: none;
+    transition: color 0.3s;
+    word-break: break-word;
+}
+
+.office-content a:hover {
+    color: var(--contacts-dark);
+    text-decoration: underline;
+}
+
+.contact-form-section {
+    background: var(--bg-white-semi);
+    backdrop-filter: blur(10px);
+    border-radius: var(--radius-lg);
+    padding: 2rem;
+    box-shadow: var(--shadow-map);
+    margin-bottom: 3rem;
+}
+
+.form-title {
+    font-size: 1.6rem;
+    color: var(--text-dark);
+    margin-bottom: 1.5rem;
+    text-align: center;
+}
+
+.contact-form {
+    max-width: 550px;
+    margin: 0 auto;
+}
+
+.form-group {
+    margin-bottom: 1rem;
+}
+
+.form-label {
+    display: block;
+    margin-bottom: 0.3rem;
+    color: var(--text-dark);
+    font-weight: 500;
+    font-size: 0.9rem;
+}
+
+.form-input,
+.form-textarea {
+    width: 100%;
+    padding: 0.6rem 0.8rem;
+    border: 1px solid #ddd;
+    border-radius: var(--radius-md);
+    font-size: 0.9rem;
+    transition: var(--transition-smooth);
+}
+
+.form-input:focus,
+.form-textarea:focus {
+    outline: none;
+    border-color: var(--contacts-primary);
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+}
+
+.form-textarea {
+    min-height: 100px;
+    resize: vertical;
+}
+
+.custom-checkbox-wrapper {
+    margin: 1rem 0;
+}
+
+.custom-checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    color: var(--text-dark);
+    cursor: pointer;
+}
+
+.custom-checkbox-label input {
+    width: auto;
+    margin: 0;
+}
+
+.submit-btn {
+    background: linear-gradient(135deg, var(--contacts-primary), var(--contacts-dark));
+    color: white;
+    border: none;
+    padding: 0.8rem 1.5rem;
+    border-radius: var(--radius-btn);
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition-smooth);
+    width: 100%;
+}
+
+.submit-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-btn);
+}
+
+
+
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (max-width: 992px) {
+    .contacts-grid,
+    .offices-grid {
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .contacts-page {
+        padding: 80px 0 40px;
+    }
+    
+    .page-title {
+        font-size: 2rem;
+    }
+    
+    .page-description {
+        font-size: 0.9rem;
+        margin-top: 1rem;
+    }
+    
+    .contacts-map-wrapper {
+        flex-direction: column;
+        gap: 1.5rem;
+    }
+    
+    .contacts-col,
+    .map-col {
+        min-width: auto;
+        width: 100%;
+    }
+    
+    .section-title {
+        font-size: 1.4rem;
+        margin-bottom: 1rem;
+    }
+    
+    .contacts-grid {
+        grid-template-columns: 1fr;
+        gap: 0.8rem;
+    }
+    
+    .contact-item {
+        padding: 0.7rem 0.9rem;
+    }
+    
+    .map-container {
+        height: 350px; /* фиксированная высота на мобильных */
+        min-height: auto;
+    }
+    
+    .map-info-card {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        max-width: calc(100% - 20px);
+        min-width: auto;
+        padding: 0.6rem 0.8rem;
+    }
+    
+    .offices-grid {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+    }
+    
+    .office-header {
+        padding: 0.8rem 1rem;
+    }
+    
+    .office-city {
+        font-size: 1.1rem;
+    }
+    
+    .contact-form-section {
+        padding: 1.5rem;
+    }
+    
+    .form-title {
+        font-size: 1.4rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .container {
+        padding: 0 15px;
+    }
+    
+    .page-title {
+        font-size: 1.6rem;
+    }
+    
+    .page-title::after {
+        width: 60px;
+        height: 2px;
+    }
+    
+    .page-description {
+        font-size: 0.85rem;
+    }
+    
+    .section-title {
+        font-size: 1.3rem;
+    }
+    
+    .contact-item {
+        padding: 0.6rem 0.8rem;
+        gap: 0.6rem;
+    }
+    
+    .contact-icon {
+        font-size: 1.1rem;
+    }
+    
+    .contact-title {
+        font-size: 0.8rem;
+    }
+    
+    .contact-value {
+        font-size: 0.8rem;
+    }
+    
+    .map-container {
+        height: 280px;
+    }
+    
+    .map-info-card {
+        padding: 0.5rem 0.7rem;
+    }
+    
+    .map-info-title {
+        font-size: 0.85rem;
+    }
+    
+    .map-address {
+        font-size: 0.7rem;
+    }
+    
+    .map-btn {
+        padding: 0.25rem 0.5rem;
+        font-size: 0.65rem;
+    }
+    
+    .office-content p {
+        font-size: 0.8rem;
+        gap: 0.4rem;
+    }
+    
+    .contact-form-section {
+        padding: 1rem;
+    }
+    
+    .form-title {
+        font-size: 1.2rem;
+    }
+    
+    .form-input,
+    .form-textarea {
+        padding: 0.5rem 0.7rem;
+        font-size: 0.85rem;
+    }
+    
+    .submit-btn {
+        padding: 0.7rem 1rem;
+        font-size: 0.9rem;
+    }
+}
+
+@media (max-width: 360px) {
+    .page-title {
+        font-size: 1.4rem;
+    }
+    
+    .contact-item {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.3rem;
+    }
+    
+    .contact-icon {
+        margin-top: 0;
+    }
+    
+    .map-actions {
+        flex-direction: column;
+    }
+    
+    .map-btn {
+        white-space: normal;
+        font-size: 0.7rem;
+    }
+    
+    .office-badge {
+        position: static;
+        display: inline-block;
+        margin-top: 0.3rem;
+    }
+    
+    .office-header {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+    }
+}

@@ -1,0 +1,15 @@
+User-agent: *
+# Запрещаем индексировать системные папки
+Disallow: /config/
+Disallow: /backups/
+Disallow: /cache/
+Disallow: /includes/
+Disallow: /css_defaults/
+
+# Запрещаем индексировать админку, поиск и личный кабинет
+Disallow: /X8_qN-m2Wp9z_vK4bL-yR7t_jG3s_eE1d_xQ9w_pL5m/
+Disallow: /admin.php
+Disallow: /search.php
+
+# Карта сайта
+Sitemap: https://ntckumir.ru/sitemap.xml
