@@ -119,15 +119,24 @@ function getMenuItems(mysqli $conn): array {
 
     if ($cache instanceof Cache) {
         $cached = $cache->get($cacheKey);
-        if (is_array($cached)) {
+        if (is_array($cached) && !empty($cached)) {
             return $cached;
         }
     }
 
-    $result = $conn->query('SELECT * FROM menu_items WHERE is_active = 1 ORDER BY sort_order');
-    $items = $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
+    try {
+        $result = @$conn->query('SELECT * FROM menu_items WHERE is_active = 1 ORDER BY sort_order');
+    } catch (Throwable $e) {
+        return [];
+    }
+    if (!($result instanceof mysqli_result)) {
+        return [];
+    }
 
-    if ($cache instanceof Cache) {
+    $items = $result->fetch_all(MYSQLI_ASSOC);
+    $result->free();
+
+    if (($cache instanceof Cache) && !empty($items)) {
         $cache->set($cacheKey, $items);
     }
     return $items;
@@ -137,15 +146,28 @@ function getAdvantages(mysqli $conn): array {
     global $cache;
     $cacheKey = 'advantages_active_all';
 
-    $cached = $cache->get($cacheKey);
-    if (is_array($cached)) {
-        return $cached;
+    if ($cache instanceof Cache) {
+        $cached = $cache->get($cacheKey);
+        if (is_array($cached) && !empty($cached)) {
+            return $cached;
+        }
     }
 
-    $result = $conn->query('SELECT * FROM advantages WHERE is_active = 1 ORDER BY sort_order ASC, id ASC');
-    $items = $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
+    try {
+        $result = @$conn->query('SELECT * FROM advantages WHERE is_active = 1 ORDER BY sort_order ASC, id ASC');
+    } catch (Throwable $e) {
+        return [];
+    }
+    if (!($result instanceof mysqli_result)) {
+        return [];
+    }
 
-    $cache->set($cacheKey, $items);
+    $items = $result->fetch_all(MYSQLI_ASSOC);
+    $result->free();
+
+    if (($cache instanceof Cache) && !empty($items)) {
+        $cache->set($cacheKey, $items);
+    }
     return $items;
 }
 
