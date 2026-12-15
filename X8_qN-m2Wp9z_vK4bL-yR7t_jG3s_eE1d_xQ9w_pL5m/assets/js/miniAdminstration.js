@@ -31,6 +31,64 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     });
+
+    // Инициализация стилизованных кнопок и зон выбора файлов (.admin-file-picker)
+    document.querySelectorAll('.admin-file-picker').forEach(picker => {
+        const fileInput = picker.querySelector('.admin-file-picker__input');
+        const nameEl = picker.querySelector('.admin-file-picker__name');
+        if (!fileInput || !nameEl) {
+            return;
+        }
+
+        const defaultPlaceholder = nameEl.getAttribute('data-placeholder') || nameEl.textContent || 'Файл не выбран';
+
+        const formatBytes = (bytes) => {
+            if (!Number.isFinite(bytes) || bytes <= 0) return '';
+            if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' МБ';
+            return Math.max(1, Math.round(bytes / 1024)) + ' КБ';
+        };
+
+        const updateLabel = (files) => {
+            if (files && files.length > 0) {
+                const f = files[0];
+                const sizeText = formatBytes(f.size);
+                nameEl.textContent = f.name + (sizeText ? ` (${sizeText})` : '');
+                picker.classList.add('has-file');
+            } else {
+                nameEl.textContent = defaultPlaceholder;
+                picker.classList.remove('has-file');
+            }
+        };
+
+        fileInput.addEventListener('change', () => {
+            updateLabel(fileInput.files);
+        });
+
+        ['dragenter', 'dragover'].forEach(evtName => {
+            picker.addEventListener(evtName, (e) => {
+                e.preventDefault();
+                picker.classList.add('is-dragover');
+            });
+        });
+
+        ['dragleave', 'dragend', 'drop'].forEach(evtName => {
+            picker.addEventListener(evtName, () => {
+                picker.classList.remove('is-dragover');
+            });
+        });
+
+        picker.addEventListener('drop', (e) => {
+            e.preventDefault();
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                try {
+                    fileInput.files = e.dataTransfer.files;
+                    updateLabel(fileInput.files);
+                } catch (_) {
+                    // В старых движках присваивание FileList может быть запрещено
+                }
+            }
+        });
+    });
 });
 
 function showNotification(message, type = 'info') {

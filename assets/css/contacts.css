@@ -638,3 +638,25 @@ body {
         align-items: center;
     }
 }
+
+/* Синяя корпоративная стилизация подложки Яндекс.Карты API */
+#yandex-map {
+    background: #dbeafe;
+}
+
+#yandex-map [class*="ground-pane"] {
+    filter: grayscale(1) sepia(1) hue-rotate(183deg) saturate(2.35) brightness(1.01) contrast(0.95);
+}
+
+body.theme-bg-dark #yandex-map {
+    background: #0f2144;
+}
+
+body.theme-bg-dark #yandex-map [class*="ground-pane"] {
+    filter: grayscale(1) invert(0.92) sepia(0.88) hue-rotate(185deg) saturate(2.15) brightness(0.86) contrast(1.06);
+}
+
+#yandex-map [class*="gototech"],
+#yandex-map [class*="copyright__promo"] {
+    display: none !important;
+}

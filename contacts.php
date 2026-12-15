@@ -34,11 +34,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send_
     $message = cleanText($_POST['message'] ?? '');
     $source  = cleanText($_POST['source'] ?? '');
 
+    if (empty($_POST['agreement'])) {
+        echo json_encode(['status' => 'error', 'message' => 'Необходимо подтвердить согласие на обработку персональных данных.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($source === 'cooperation') {
-        if (empty($_POST['agreement'])) {
-            echo json_encode(['status' => 'error', 'message' => 'Необходимо подтвердить согласие на обработку персональных данных.'], JSON_UNESCAPED_UNICODE);
-            exit;
-        }
         if ($name === '' || $email === '' || $company === '' || $phone === '') {
             echo json_encode(['status' => 'error', 'message' => 'Пожалуйста, заполните все обязательные поля со звёздочкой (*).'], JSON_UNESCAPED_UNICODE);
             exit;
@@ -63,6 +64,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send_
             echo json_encode(['status' => 'error', 'message' => 'Ошибка при сохранении заявки.'], JSON_UNESCAPED_UNICODE);
         }
         exit;
+    }
+
+    if ($source === 'home_contacts' && $subject === '') {
+        $subject = 'Обращение с главной страницы (Контакты)';
     }
 
     if ($name === '' || $email === '' || $message === '') {
@@ -171,7 +176,10 @@ $mainAddress = ($mainOffice && !empty($mainOffice['address']))
                 <div class="map-col" id="map-location">
                     <h2 class="section-title">Мы на карте</h2>
                     <div class="map-container">
-                        <div id="yandex-map"></div>
+                        <div id="yandex-map"
+                             data-lat="<?= e((string)$mapLat) ?>"
+                             data-lng="<?= e((string)$mapLng) ?>"
+                             data-address="<?= e($mainAddress) ?>"></div>
                         <div class="map-info-card map-overlay">
                             <h3 class="map-info-title"><?= e($mainOffice['city'] ?? 'Иркутск') ?></h3>
                             <p class="map-address"><?= e($mainAddress) ?></p>
@@ -180,7 +188,7 @@ $mainAddress = ($mainOffice && !empty($mainOffice['address']))
                                    class="map-btn" target="_blank" rel="noopener noreferrer">
                                     Построить маршрут
                                 </a>
-                                <button type="button" onclick="copyAddress()" class="map-btn">
+                                <button type="button" class="map-btn js-copy-office-address" data-address="<?= e($mainAddress) ?>">
                                     Скопировать адрес
                                 </button>
                             </div>
@@ -257,71 +265,6 @@ $mainAddress = ($mainOffice && !empty($mainOffice['address']))
     </section>
 
     <?php include $footerPath; ?>
-
-    <script>
-        const OFFICE_COORDS = [<?= json_encode($mapLat) ?>, <?= json_encode($mapLng) ?>];
-        const OFFICE_ADDRESS = <?= json_encode($mainAddress, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
-
-        function initMap() {
-            const map = new ymaps.Map('yandex-map', {
-                center: OFFICE_COORDS,
-                zoom: 16,
-                controls: ['zoomControl', 'fullscreenControl']
-            });
-
-            const placemark = new ymaps.Placemark(OFFICE_COORDS, {
-                balloonContent: OFFICE_ADDRESS,
-                hintContent: 'НТЦ КУМИР'
-            }, {
-                preset: 'islands#darkBlueDotIconWithCaption'
-            });
-
-            map.geoObjects.add(placemark);
-            placemark.balloon.open();
-        }
-
-        window.addEventListener('load', () => {
-            if (typeof ymaps !== 'undefined') {
-                ymaps.ready(initMap);
-            }
-        });
-
-        function copyAddress() {
-            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-                navigator.clipboard.writeText(OFFICE_ADDRESS).then(() => {
-                    alert('Адрес скопирован в буфер обмена: ' + OFFICE_ADDRESS);
-                }).catch(err => {
-                    console.error('Ошибка копирования:', err);
-                });
-            }
-        }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            const observer = new IntersectionObserver((entries) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        entry.target.style.opacity = '1';
-                        entry.target.style.transform = 'translateY(0)';
-                        observer.unobserve(entry.target);
-                    }
-                });
-            }, {
-                threshold: 0.1,
-                rootMargin: '0px 0px -50px 0px'
-            });
-
-            document.querySelectorAll('.contacts-section, .map-section, .offices-section').forEach(section => {
-                section.style.opacity = '0';
-                section.style.transform = 'translateY(30px)';
-                section.style.transition = 'opacity 0.6s, transform 0.6s';
-                observer.observe(section);
-            });
-
-            document.querySelectorAll('.contact-item').forEach((item, index) => {
-                item.style.animationDelay = (index * 0.1) + 's';
-            });
-        });
-    </script>
     <script src="/assets/js/contacts.js?version=<?= e($version_code) ?>"></script>
 </body>
 </html>

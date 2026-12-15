@@ -48,6 +48,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $checkboxes = [
         'setting_advantages_of_our_system_view',
         'setting_cooperation_section_view',
+        'setting_articles_section_view',
+        'setting_terms_section_view',
+        'setting_contacts_section_view',
+        'setting_contacts_map_regions_view',
         'setting_form_view',
         'setting_price_view',
         'setting_views_view',
@@ -62,6 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $textSettings = [
         'site_title', 'company_name', 'phone', 'company_email', 'company_address',
         'copyright_text', 'developer_text',
+        'social_tg_url', 'social_vk_url', 'social_youtube_url', 'social_max_url',
     ];
     foreach ($textSettings as $tKey) {
         if (isset($_POST['setting_' . $tKey])) {
@@ -259,10 +264,37 @@ require_once __DIR__ . '/includes/menu.php';
                     <div class="settings-toggles-grid">
                         <label class="toggle-item"><input type="checkbox" name="setting_advantages_of_our_system_view" value="1" <?= (($settings['advantages_of_our_system_view'] ?? 1) == 1) ? 'checked' : '' ?>> <span>Секция «Преимущества НТЦ КУМИР» на главной</span></label>
                         <label class="toggle-item"><input type="checkbox" name="setting_cooperation_section_view" value="1" <?= (($settings['cooperation_section_view'] ?? 1) == 1) ? 'checked' : '' ?>> <span>Секция «Сотрудничество» на главной</span></label>
+                        <label class="toggle-item"><input type="checkbox" name="setting_articles_section_view" value="1" <?= (($settings['articles_section_view'] ?? 1) == 1) ? 'checked' : '' ?>> <span>Секция «Статьи» на главной</span></label>
+                        <label class="toggle-item"><input type="checkbox" name="setting_terms_section_view" value="1" <?= (($settings['terms_section_view'] ?? 1) == 1) ? 'checked' : '' ?>> <span>Секция «Справочник терминов» на главной</span></label>
+                        <label class="toggle-item"><input type="checkbox" name="setting_contacts_section_view" value="1" <?= (($settings['contacts_section_view'] ?? 1) == 1) ? 'checked' : '' ?>> <span>Секция «Контакты» на главной</span></label>
+                        <label class="toggle-item"><input type="checkbox" name="setting_contacts_map_regions_view" value="1" <?= (($settings['contacts_map_regions_view'] ?? 1) == 1) ? 'checked' : '' ?>> <span>Регионы присутствия на карте России</span></label>
                         <label class="toggle-item"><input type="checkbox" name="setting_form_view" value="1" <?= (($settings['form_view'] ?? 0) == 1) ? 'checked' : '' ?>> <span>Формы обратной связи и заявок</span></label>
                         <label class="toggle-item"><input type="checkbox" name="setting_price_view" value="1" <?= (($settings['price_view'] ?? 0) == 1) ? 'checked' : '' ?>> <span>Цены товаров в каталоге</span></label>
                         <label class="toggle-item"><input type="checkbox" name="setting_views_view" value="1" <?= (($settings['views_view'] ?? 0) == 1) ? 'checked' : '' ?>> <span>Просмотры статей и новостей</span></label>
                         <label class="toggle-item"><input type="checkbox" name="setting_office_view" value="1" <?= (($settings['office_view'] ?? 0) == 1) ? 'checked' : '' ?>> <span>Блок «Наши офисы» в контактах</span></label>
+                    </div>
+
+                    <hr style="margin: 22px 0; border-color: #e5e7eb;">
+                    <h4 style="font-size: 15px; font-weight: 600; margin-bottom: 14px;">Социальные сети и мессенджеры (в секции «Контакты» и подвале)</h4>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label for="setting_social_tg_url">Telegram (URL)</label>
+                            <input type="url" id="setting_social_tg_url" name="setting_social_tg_url" placeholder="https://t.me/..." value="<?= e($settings['social_tg_url'] ?? '') ?>">
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label for="setting_social_vk_url">ВКонтакте (URL)</label>
+                            <input type="url" id="setting_social_vk_url" name="setting_social_vk_url" placeholder="https://vk.com/..." value="<?= e($settings['social_vk_url'] ?? 'https://vk.com/clubntckumir') ?>">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label for="setting_social_youtube_url">YouTube / Видеоканал (URL)</label>
+                            <input type="url" id="setting_social_youtube_url" name="setting_social_youtube_url" placeholder="https://youtube.com/..." value="<?= e($settings['social_youtube_url'] ?? '') ?>">
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label for="setting_social_max_url">MAX / Корпоративный профиль (URL)</label>
+                            <input type="url" id="setting_social_max_url" name="setting_social_max_url" placeholder="https://max.ru/..." value="<?= e($settings['social_max_url'] ?? 'https://max.ru/u/f9LHodD0cOIOjiPi5KDbFdRV2H_2QaUnyrvGQD5NoGHvd_08qOEdZgorbtM') ?>">
+                        </div>
                     </div>
                 </div>
             </div>

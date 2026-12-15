@@ -4,6 +4,7 @@ require_once __DIR__ . '/includes/functions.php';
 
 $conn = getDBConnection();
 requireAdminAuth($conn);
+ensureSectionsV3Schema($conn);
 
 if (!hasPermission($conn, 'editor')) {
     redirectWithNotification('index.php', 'Недостаточно прав для доступа к этой странице', 'error');
@@ -51,6 +52,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'add' || $action === '
         $imagePath = $uploadResult['path'];
     }
 
+    $allowedRes = ['heat', 'gas', 'water', 'electric'];
+    $pickedRes = [];
+    if (!empty($_POST['resource_types']) && is_array($_POST['resource_types'])) {
+        foreach ($_POST['resource_types'] as $rVal) {
+            $rClean = trim((string)$rVal);
+            if (in_array($rClean, $allowedRes, true)) {
+                $pickedRes[] = $rClean;
+            }
+        }
+    }
+
+    $allowedSeg = ['snt', 'budget', 'enterprise', 'utility'];
+    $pickedSeg = [];
+    if (!empty($_POST['segments_list']) && is_array($_POST['segments_list'])) {
+        foreach ($_POST['segments_list'] as $sVal) {
+            $sClean = trim((string)$sVal);
+            if (in_array($sClean, $allowedSeg, true)) {
+                $pickedSeg[] = $sClean;
+            }
+        }
+    }
+
     $productData = [
         'category_id'      => (int)($_POST['category_id'] ?? 0),
         'name'             => $name,
@@ -60,6 +83,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'add' || $action === '
         'image_path'       => $imagePath,
         'price'            => ($_POST['price'] ?? '') !== '' ? (float)$_POST['price'] : null,
         'specifications'   => $specificationsJson,
+        'resource_type'    => implode(',', array_unique($pickedRes)),
+        'segments'         => implode(',', array_unique($pickedSeg)),
         'is_available'     => isset($_POST['is_available']) ? 1 : 0,
         'is_active'        => isset($_POST['is_active']) ? 1 : 0,
         'sort_order'       => (int)($_POST['sort_order'] ?? 0),
@@ -324,6 +349,36 @@ require_once __DIR__ . '/includes/menu.php';
                         <button type="button" id="add-spec" class="btn btn-secondary btn-sm mt-2">
                             <i class="fas fa-plus"></i> Добавить характеристику
                         </button>
+                    </div>
+
+                    <?php
+                    $curRes = array_filter(array_map('trim', explode(',', (string)($product['resource_type'] ?? ''))));
+                    $curSeg = array_filter(array_map('trim', explode(',', (string)($product['segments'] ?? ''))));
+                    ?>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label>Вид ресурса (фильтр «Тип оборудования» в каталоге)</label>
+                            <div style="display:flex;flex-wrap:wrap;gap:14px;padding-top:6px;">
+                                <?php foreach (['heat' => 'Тепло', 'gas' => 'Газ', 'water' => 'Вода', 'electric' => 'Электричество'] as $rk => $rl): ?>
+                                <label class="checkbox-label" style="margin:0;">
+                                    <input type="checkbox" name="resource_types[]" value="<?= e($rk) ?>" <?= (empty($curRes) || in_array($rk, $curRes, true)) ? 'checked' : '' ?>>
+                                    <span><?= e($rl) ?></span>
+                                </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+
+                        <div class="form-group col-md-6">
+                            <label>Сегменты заказчиков (фильтр «Сегмент» в каталоге)</label>
+                            <div style="display:flex;flex-wrap:wrap;gap:14px;padding-top:6px;">
+                                <?php foreach (['snt' => 'СНТ', 'budget' => 'Бюджетные организации', 'enterprise' => 'Предприятия', 'utility' => 'ЖКХ'] as $sk => $sl): ?>
+                                <label class="checkbox-label" style="margin:0;">
+                                    <input type="checkbox" name="segments_list[]" value="<?= e($sk) ?>" <?= (empty($curSeg) || in_array($sk, $curSeg, true)) ? 'checked' : '' ?>>
+                                    <span><?= e($sl) ?></span>
+                                </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="form-row">

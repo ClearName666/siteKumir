@@ -105,6 +105,8 @@
     let animRafId = null;
     let isSpringAnimating = false;
     let directMorph = null;
+    let dirtyRecalc = false;
+    let hasInitializedTimeline = false;
 
     const getDocMaxScroll = () => Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
 
@@ -163,6 +165,21 @@
     };
 
     const recalcTimeline = () => {
+        const prevY = window.scrollY;
+        const wasInFooter = hasInitializedTimeline && prevY > maxDeckScroll + 2;
+        const footerOffset = wasInFooter ? (prevY - maxDeckScroll) : 0;
+        const anchorIdx = clamp(activeIndex, 0, stages.length - 1);
+        const prevAnchorStage = stages[anchorIdx];
+        const anchorInnerOffset = (hasInitializedTimeline && prevAnchorStage)
+            ? clamp(prevY - prevAnchorStage.segStart, 0, prevAnchorStage.innerTravel)
+            : 0;
+        const wasInTransition = hasInitializedTimeline && prevAnchorStage
+            && prevY > prevAnchorStage.innerEnd + 2
+            && prevY < prevAnchorStage.transEnd - 2;
+        const prevTransProgress = (wasInTransition && transDistance > 0)
+            ? clamp((prevY - prevAnchorStage.innerEnd) / transDistance, 0, 1)
+            : 0;
+
         vh = window.innerHeight;
         transDistance = Math.max(420, Math.round(vh * 0.85));
 
@@ -184,6 +201,26 @@
         // Когда scrollY доходит до maxDeckScroll, sticky-блок заканчивается, и ниже идёт обычный <footer>!
         deckTrack.style.height = `${maxDeckScroll + vh}px`;
 
+        let targetY = prevY;
+        if (hasInitializedTimeline && !isSpringAnimating) {
+            if (wasInFooter) {
+                targetY = maxDeckScroll + footerOffset;
+            } else {
+                const updatedAnchor = stages[anchorIdx];
+                if (wasInTransition && anchorIdx < stages.length - 1) {
+                    targetY = updatedAnchor.innerEnd + prevTransProgress * transDistance;
+                } else {
+                    targetY = updatedAnchor.segStart + clamp(anchorInnerOffset, 0, updatedAnchor.innerTravel);
+                }
+            }
+            targetY = clamp(Math.round(targetY), 0, getDocMaxScroll());
+            if (Math.abs(targetY - prevY) > 1) {
+                window.scrollTo(0, targetY);
+            }
+        }
+
+        hasInitializedTimeline = true;
+        dirtyRecalc = false;
         renderScene(window.scrollY);
     };
 
@@ -315,6 +352,9 @@
                 isSpringAnimating = false;
                 animRafId = null;
                 renderScene(destY);
+                if (dirtyRecalc) {
+                    window.kumirRecalcSnap();
+                }
                 onDone?.();
             }
         };
@@ -326,10 +366,11 @@
         const idx = clamp(targetIdx, 0, stages.length - 1);
         const targetStage = stages[idx];
         const destY = landAtBottom ? targetStage.innerEnd : targetStage.segStart;
-        const currentIdx = activeIndex;
+        const inFooterZone = window.scrollY > maxDeckScroll + 10;
+        const currentIdx = inFooterZone ? (stages.length - 1) : activeIndex;
 
-        // Если сейчас мы проскроллили вниз к подвалу или переходим на соседнюю секцию
-        if (window.scrollY > maxDeckScroll + 10 || Math.abs(idx - currentIdx) <= 1) {
+        // Для перехода на соседнюю секцию или возврата из подвала на последнюю секцию используем линейный скролл
+        if ((inFooterZone && idx === stages.length - 1) || (!inFooterZone && Math.abs(idx - currentIdx) <= 1)) {
             springScrollTo(destY, 720);
             return;
         }
@@ -357,6 +398,9 @@
                 animRafId = null;
                 window.scrollTo(0, destY);
                 renderScene(destY);
+                if (dirtyRecalc) {
+                    window.kumirRecalcSnap();
+                }
             }
         };
 
@@ -388,6 +432,30 @@
     const isInteractiveInput = (el) => {
         if (!el || !(el instanceof Element)) return false;
         return Boolean(el.closest('input, textarea, select, [contenteditable="true"], iframe, video'));
+    };
+
+    const isSpaceActivatableControl = (el) => {
+        if (!el || !(el instanceof Element)) return false;
+        return Boolean(el.closest('button, a[href], summary, [role="button"], [role="tab"], [role="option"], [role="combobox"], [role="slider"]'));
+    };
+
+    const hasInnerScrollableRoom = (targetEl, dir) => {
+        if (!(targetEl instanceof Element)) return false;
+        let node = targetEl;
+        while (node && node !== document.body && !node.classList.contains('ios-stage-inner')) {
+            if (node.tagName === 'TEXTAREA' || node.scrollHeight > node.clientHeight + 2) {
+                const oy = node.tagName === 'TEXTAREA' ? 'auto' : window.getComputedStyle(node).overflowY;
+                if (oy === 'auto' || oy === 'scroll') {
+                    const canDown = dir > 0 && (node.scrollTop + node.clientHeight < node.scrollHeight - 1);
+                    const canUp = dir < 0 && (node.scrollTop > 1);
+                    if (canDown || canUp) {
+                        return true;
+                    }
+                }
+            }
+            node = node.parentElement;
+        }
+        return false;
     };
 
     // Пружинный доводчик при остановке свайпа внутри переходной зоны между секциями
@@ -476,16 +544,9 @@
 
         const dir = delta > 0 ? 1 : -1;
 
-        // Разрешаем нативную прокрутку внутри многострочного <textarea>, если в нём есть полоса прокрутки
-        if (e.target instanceof Element) {
-            const ta = e.target.closest('textarea');
-            if (ta && ta.scrollHeight > ta.clientHeight + 1) {
-                const canScrollDown = dir > 0 && (ta.scrollTop + ta.clientHeight < ta.scrollHeight - 1);
-                const canScrollUp = dir < 0 && (ta.scrollTop > 1);
-                if (canScrollDown || canScrollUp) {
-                    return;
-                }
-            }
+        // Разрешаем нативную прокрутку внутри <textarea> и любых вложенных контейнеров с overflow-y: auto|scroll
+        if (hasInnerScrollableRoom(e.target, dir)) {
+            return;
         }
 
         const rawY = window.scrollY;
@@ -562,6 +623,10 @@
         if (isMenuOrModalOpen() || isInteractiveInput(e.target)) return;
         if (e.altKey || e.ctrlKey || e.metaKey) return;
 
+        if ((e.key === ' ' || e.code === 'Space') && isSpaceActivatableControl(e.target)) {
+            return;
+        }
+
         let dir = 0;
         if (e.key === 'ArrowDown' || e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey)) {
             dir = 1;
@@ -631,7 +696,9 @@
     // Автопересчёт при изменении высоты контента внутри секций (например, статус отправки формы)
     if ('ResizeObserver' in window) {
         const innerObserver = new ResizeObserver(() => {
-            if (!isSpringAnimating) {
+            if (isSpringAnimating) {
+                dirtyRecalc = true;
+            } else {
                 window.kumirRecalcSnap();
             }
         });

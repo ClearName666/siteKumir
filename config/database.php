@@ -195,16 +195,36 @@ function getMenuItems(mysqli $conn): array {
     try {
         $result = @$conn->query('SELECT * FROM menu_items WHERE is_active = 1 ORDER BY sort_order');
     } catch (Throwable $e) {
-        return [];
+        return function_exists('getDefaultMenuItems') ? getDefaultMenuItems() : [];
     }
     if (!($result instanceof mysqli_result)) {
-        return [];
+        return function_exists('getDefaultMenuItems') ? getDefaultMenuItems() : [];
     }
 
     $items = $result->fetch_all(MYSQLI_ASSOC);
     $result->free();
 
-    if (($cache instanceof Cache) && !empty($items)) {
+    if (empty($items)) {
+        return function_exists('getDefaultMenuItems') ? getDefaultMenuItems() : [];
+    }
+
+    // До выполнения миграции v3 (например, при запуске со старым дампом БД на другом ПК)
+    // отдаём актуальное меню v3 с разделами «Решения», «Каталог» и «Руководства и инструкции»
+    if ((int)getSetting($conn, 'sections_v3_migrated', 0) !== 1 && function_exists('getDefaultMenuItems')) {
+        $hasV3Links = false;
+        foreach ($items as $mRow) {
+            $u = (string)($mRow['url'] ?? '');
+            if (str_contains($u, 'solutions.php') || str_contains($u, 'guides.php')) {
+                $hasV3Links = true;
+                break;
+            }
+        }
+        if (!$hasV3Links) {
+            return getDefaultMenuItems();
+        }
+    }
+
+    if ($cache instanceof Cache) {
         $cache->set($cacheKey, $items);
     }
     return $items;
@@ -355,3 +375,4 @@ function getContentBlock(mysqli $conn, string $key): array {
 }
 
 require_once __DIR__ . '/../includes/article-functions.php';
+require_once __DIR__ . '/../includes/sections-data.php';

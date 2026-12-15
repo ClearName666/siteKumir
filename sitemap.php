@@ -47,7 +47,10 @@ $out .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
 
 // Статические страницы
 $out .= formatSitemapUrl($baseUrl . '/', '1.0', 'daily');
+$out .= formatSitemapUrl($baseUrl . '/solutions.php', '0.9', 'weekly');
 $out .= formatSitemapUrl($baseUrl . '/products.php', '0.9', 'daily');
+$out .= formatSitemapUrl($baseUrl . '/guides.php', '0.8', 'weekly');
+$out .= formatSitemapUrl($baseUrl . '/terms.php', '0.7', 'monthly');
 $out .= formatSitemapUrl($baseUrl . '/news.php', '0.8', 'daily');
 $out .= formatSitemapUrl($baseUrl . '/articles.php', '0.8', 'weekly');
 $out .= formatSitemapUrl($baseUrl . '/contacts.php', '0.7', 'monthly');

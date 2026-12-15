@@ -177,6 +177,77 @@ if ($stmt) {
     $stmt->close();
 }
 
+// 6. Готовые решения под ключ (/solutions.php)
+$needleLower = utf8ToLower($rawQuery);
+$solutionsAdded = 0;
+foreach (getTurnkeySolutions($conn) as $solRow) {
+    if ($solutionsAdded >= 3) {
+        break;
+    }
+    $solTitle = (string)($solRow['title'] ?? '');
+    $solSummary = trim(implode(' · ', array_filter([
+        'Оборудование ' . trim((string)($solRow['equipment_note'] ?? '')),
+        'Монтаж ' . trim((string)($solRow['install_note'] ?? '')),
+        'Сервис ' . trim((string)($solRow['service_note'] ?? '')),
+        trim((string)($solRow['price_label'] ?? '')),
+    ])));
+    if (str_contains(utf8ToLower($solTitle . ' ' . $solSummary), $needleLower)) {
+        $solId = (int)($solRow['id'] ?? 0);
+        $results[] = [
+            'type'    => 'Готовое решение',
+            'title'   => $solTitle,
+            'snippet' => truncatePlainText($solSummary, 120),
+            'url'     => $solId > 0 ? ('/solutions.php?solution=' . $solId) : '/solutions.php',
+        ];
+        $solutionsAdded++;
+    }
+}
+
+// 7. Руководства и инструкции (/guides.php)
+$guidesAdded = 0;
+foreach (getSetupGuides($conn) as $gRow) {
+    if ($guidesAdded >= 4) {
+        break;
+    }
+    $gTitle = (string)($gRow['title'] ?? '');
+    $gSub = (string)($gRow['subtitle'] ?? '');
+    $gSteps = (string)($gRow['steps_text'] ?? '');
+    if (str_contains(utf8ToLower($gTitle . ' ' . $gSub . ' ' . $gSteps), $needleLower)) {
+        $gId = (int)($gRow['id'] ?? 0);
+        $results[] = [
+            'type'    => 'Руководство',
+            'title'   => $gTitle,
+            'snippet' => truncatePlainText($gSub !== '' ? $gSub : $gSteps, 120),
+            'url'     => $gId > 0 ? ('/guides.php?guide=' . $gId) : '/guides.php',
+        ];
+        $guidesAdded++;
+    }
+}
+
+// 8. Справочник терминов (/#sec-terms или /terms.php)
+$termsOnHome = ((int)getSetting($conn, 'terms_section_view', 1) === 1);
+$termsAdded = 0;
+foreach (getGlossaryTerms($conn) as $tRow) {
+    if ($termsAdded >= 4) {
+        break;
+    }
+    $tName = (string)($tRow['term'] ?? '');
+    $tDef = (string)($tRow['definition'] ?? '');
+    if (str_contains(utf8ToLower($tName . ' ' . $tDef), $needleLower)) {
+        $tId = (int)($tRow['id'] ?? 0);
+        $termUrl = $termsOnHome
+            ? ($tId > 0 ? ('/?term=' . $tId . '#sec-terms') : '/#sec-terms')
+            : ($tId > 0 ? ('/terms.php?term=' . $tId) : '/terms.php');
+        $results[] = [
+            'type'    => 'Справочник терминов',
+            'title'   => $tName,
+            'snippet' => truncatePlainText($tDef, 120),
+            'url'     => $termUrl,
+        ];
+        $termsAdded++;
+    }
+}
+
 echo json_encode([
     'status'  => 'success',
     'query'   => $rawQuery,

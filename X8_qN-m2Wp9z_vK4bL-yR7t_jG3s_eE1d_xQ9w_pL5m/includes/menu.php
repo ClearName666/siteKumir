@@ -56,6 +56,18 @@ $sidebarLogo = ltrim((string)getSetting($conn, 'logo_path', ''), '/');
             <i class="fas fa-handshake"></i>
             <span>Сотрудничество</span>
         </a>
+        <a href="terms.php" class="menu-item <?= ($current_page === 'terms.php') ? 'active' : '' ?>">
+            <i class="fas fa-book"></i>
+            <span>Справочник терминов</span>
+        </a>
+        <a href="solutions.php" class="menu-item <?= ($current_page === 'solutions.php') ? 'active' : '' ?>">
+            <i class="fas fa-layer-group"></i>
+            <span>Готовые решения</span>
+        </a>
+        <a href="guides.php" class="menu-item <?= ($current_page === 'guides.php') ? 'active' : '' ?>">
+            <i class="fas fa-book-open"></i>
+            <span>Инструкции</span>
+        </a>
         <a href="offices.php" class="menu-item <?= ($current_page === 'offices.php') ? 'active' : '' ?>">
             <i class="fas fa-building"></i>
             <span>Офисы</span>

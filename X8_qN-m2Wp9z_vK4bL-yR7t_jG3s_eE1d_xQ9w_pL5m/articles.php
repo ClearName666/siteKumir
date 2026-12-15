@@ -4,6 +4,7 @@ require_once __DIR__ . '/includes/functions.php';
 
 $conn = getDBConnection();
 requireAdminAuth($conn);
+ensureSectionsV3Schema($conn);
 
 if (!hasPermission($conn, 'editor')) {
     redirectWithNotification('index.php', 'Недостаточно прав для доступа к этой странице', 'error');
@@ -32,6 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'add' || $action === '
         'excerpt'      => cleanInput($_POST['excerpt'] ?? ''),
         'content'      => (string)($_POST['content'] ?? ''),
         'author'       => cleanInput($_POST['author'] ?? ''),
+        'topic'        => safeSubstr(cleanInput($_POST['topic'] ?? ''), 0, 100),
         'is_published' => isset($_POST['is_published']) ? 1 : 0,
         'published_at' => !empty($_POST['published_at']) ? cleanInput($_POST['published_at']) : date('Y-m-d H:i:s'),
         'image_path'   => $imagePath,
@@ -198,12 +200,23 @@ require_once __DIR__ . '/includes/menu.php';
                     </div>
 
                     <div class="form-row">
-                        <div class="form-group col-md-6">
+                        <div class="form-group col-md-4">
                             <label for="author">Автор</label>
                             <input type="text" id="author" name="author" value="<?= e($article['author'] ?? '') ?>">
                         </div>
 
-                        <div class="form-group col-md-6">
+                        <div class="form-group col-md-4">
+                            <label for="topic">Тема статьи (фильтр на главной)</label>
+                            <input type="text" id="topic" name="topic" list="articleTopicsList" placeholder="Мониторинг, Аналитика, Оборудование..." value="<?= e($article['topic'] ?? '') ?>">
+                            <datalist id="articleTopicsList">
+                                <option value="Мониторинг"></option>
+                                <option value="Аналитика"></option>
+                                <option value="Оборудование"></option>
+                                <option value="Интеграция"></option>
+                            </datalist>
+                        </div>
+
+                        <div class="form-group col-md-4">
                             <label for="published_at">Дата публикации</label>
                             <input type="datetime-local" id="published_at" name="published_at" class="form-control" value="<?= e($publishedAtVal) ?>">
                             <small class="text-muted">Оставьте пустым для автоматической установки</small>

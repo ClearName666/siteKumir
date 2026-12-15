@@ -355,4 +355,72 @@ if (!defined('SECURITY_HELPERS_LOADED')) {
         }
         return $clean;
     }
+
+    /**
+     * Перевод UTF-8 строки в нижний регистр (работает с mbstring и без него для кириллицы и латиницы)
+     */
+    function utf8ToLower(?string $string): string {
+        $string = (string)$string;
+        if ($string === '') {
+            return '';
+        }
+        if (function_exists('mb_strtolower')) {
+            return mb_strtolower($string, 'UTF-8');
+        }
+        static $upperToLower = [
+            'А' => 'а', 'Б' => 'б', 'В' => 'в', 'Г' => 'г', 'Д' => 'д', 'Е' => 'е', 'Ё' => 'ё',
+            'Ж' => 'ж', 'З' => 'з', 'И' => 'и', 'Й' => 'й', 'К' => 'к', 'Л' => 'л', 'М' => 'м',
+            'Н' => 'н', 'О' => 'о', 'П' => 'п', 'Р' => 'р', 'С' => 'с', 'Т' => 'т', 'У' => 'у',
+            'Ф' => 'ф', 'Х' => 'х', 'Ц' => 'ц', 'Ч' => 'ч', 'Ш' => 'ш', 'Щ' => 'щ', 'Ъ' => 'ъ',
+            'Ы' => 'ы', 'Ь' => 'ь', 'Э' => 'э', 'Ю' => 'ю', 'Я' => 'я',
+            'A' => 'a', 'B' => 'b', 'C' => 'c', 'D' => 'd', 'E' => 'e', 'F' => 'f', 'G' => 'g',
+            'H' => 'h', 'I' => 'i', 'J' => 'j', 'K' => 'k', 'L' => 'l', 'M' => 'm', 'N' => 'n',
+            'O' => 'o', 'P' => 'p', 'Q' => 'q', 'R' => 'r', 'S' => 's', 'T' => 't', 'U' => 'u',
+            'V' => 'v', 'W' => 'w', 'X' => 'x', 'Y' => 'y', 'Z' => 'z',
+        ];
+        return strtr($string, $upperToLower);
+    }
+
+    /**
+     * Перевод UTF-8 строки в верхний регистр (работает с mbstring и без него для кириллицы и латиницы)
+     */
+    function utf8ToUpper(?string $string): string {
+        $string = (string)$string;
+        if ($string === '') {
+            return '';
+        }
+        if (function_exists('mb_strtoupper')) {
+            return mb_strtoupper($string, 'UTF-8');
+        }
+        static $lowerToUpper = [
+            'а' => 'А', 'б' => 'Б', 'в' => 'В', 'г' => 'Г', 'д' => 'Д', 'е' => 'Е', 'ё' => 'Ё',
+            'ж' => 'Ж', 'з' => 'З', 'и' => 'И', 'й' => 'Й', 'к' => 'К', 'л' => 'Л', 'м' => 'М',
+            'н' => 'Н', 'о' => 'О', 'п' => 'П', 'р' => 'Р', 'с' => 'С', 'т' => 'Т', 'у' => 'У',
+            'ф' => 'Ф', 'х' => 'Х', 'ц' => 'Ц', 'ч' => 'Ч', 'ш' => 'Ш', 'щ' => 'Щ', 'ъ' => 'Ъ',
+            'ы' => 'Ы', 'ь' => 'Ь', 'э' => 'Э', 'ю' => 'Ю', 'я' => 'Я',
+            'a' => 'A', 'b' => 'B', 'c' => 'C', 'd' => 'D', 'e' => 'E', 'f' => 'F', 'g' => 'G',
+            'h' => 'H', 'i' => 'I', 'j' => 'J', 'k' => 'K', 'l' => 'L', 'm' => 'M', 'n' => 'N',
+            'o' => 'O', 'p' => 'P', 'q' => 'Q', 'r' => 'R', 's' => 'S', 't' => 'T', 'u' => 'U',
+            'v' => 'V', 'w' => 'W', 'x' => 'X', 'y' => 'Y', 'z' => 'Z',
+        ];
+        return strtr($string, $lowerToUpper);
+    }
+
+    /**
+     * Безопасная нормализация локального пути (assets/...) либо внешней https:// ссылки на медиа/PDF
+     */
+    function sanitizeMediaOrExternalUrl(?string $raw): string {
+        $raw = trim((string)$raw);
+        if ($raw === '') {
+            return '';
+        }
+        $localAsset = sanitizeAssetPath($raw);
+        if ($localAsset !== '') {
+            return '/' . $localAsset;
+        }
+        if (preg_match('/^https:\/\/[^\s"\'<>\\\\]+$/i', $raw) && filter_var($raw, FILTER_VALIDATE_URL) !== false) {
+            return $raw;
+        }
+        return '';
+    }
 }

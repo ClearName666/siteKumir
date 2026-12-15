@@ -8,8 +8,25 @@ function deleteImageFromServer(?string $pathFromDb): bool {
     $normalized = str_replace('\\', '/', trim($pathFromDb));
     $normalized = ltrim($normalized, '/');
 
-    // Запрещаем любые попытки выхода за пределы каталога загрузок и удаление статики/системных файлов
-    if (str_contains($normalized, '..') || str_contains($normalized, "\0") || !str_starts_with($normalized, 'assets/images/uploads/')) {
+    if (str_contains($normalized, '..') || str_contains($normalized, "\0")) {
+        return false;
+    }
+
+    $allowedSubdirs = [
+        'assets/images/uploads/' => ['assets', 'images', 'uploads'],
+        'assets/docs/uploads/'   => ['assets', 'docs', 'uploads'],
+        'assets/videos/uploads/' => ['assets', 'videos', 'uploads'],
+    ];
+
+    $matchedParts = null;
+    foreach ($allowedSubdirs as $prefix => $parts) {
+        if (str_starts_with($normalized, $prefix)) {
+            $matchedParts = $parts;
+            break;
+        }
+    }
+
+    if ($matchedParts === null) {
         return false;
     }
 
@@ -18,7 +35,7 @@ function deleteImageFromServer(?string $pathFromDb): bool {
         return false;
     }
 
-    $uploadsRoot = realpath($projectRoot . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'images' . DIRECTORY_SEPARATOR . 'uploads');
+    $uploadsRoot = realpath($projectRoot . DIRECTORY_SEPARATOR . implode(DIRECTORY_SEPARATOR, $matchedParts));
     if (!$uploadsRoot) {
         return false;
     }
@@ -30,7 +47,6 @@ function deleteImageFromServer(?string $pathFromDb): bool {
         return false;
     }
 
-    // Строгая проверка принадлежности файла директории uploads
     $uploadsPrefix = rtrim($uploadsRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
     if (!str_starts_with($realTarget, $uploadsPrefix)) {
         return false;

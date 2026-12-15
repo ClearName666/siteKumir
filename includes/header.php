@@ -9,7 +9,36 @@ $headerCompanyName = trim((string)getSetting($conn, 'company_name', 'НТЦ КУ
 $headerPhone = (string)getSetting($conn, 'phone', '');
 $headerPhoneHref = preg_replace('/[^0-9+]/', '', $headerPhone) ?? '';
 $allMenuItems = getMenuItems($conn);
-$menuTree = buildPublicMenuTree($allMenuItems);
+
+// Если секция на главной отключена в админке, перенаправляем её якорные ссылки на соответствующие страницы
+$hdrShowAdv = ((int)getSetting($conn, 'advantages_of_our_system_view', 1) === 1);
+$hdrShowCoop = ((int)getSetting($conn, 'cooperation_section_view', 1) === 1);
+$hdrShowArt = ((int)getSetting($conn, 'articles_section_view', 1) === 1);
+$hdrShowTerms = ((int)getSetting($conn, 'terms_section_view', 1) === 1);
+$hdrShowContacts = ((int)getSetting($conn, 'contacts_section_view', 1) === 1);
+
+$filteredMenuItems = [];
+foreach ($allMenuItems as $mRow) {
+    $u = trim((string)($mRow['url'] ?? ''));
+    if (!$hdrShowAdv && str_contains($u, '#sec-advantages')) {
+        continue;
+    }
+    if (!$hdrShowCoop && str_contains($u, '#sec-cooperation')) {
+        continue;
+    }
+    if (!$hdrShowArt && str_contains($u, '#sec-articles')) {
+        $mRow['url'] = '/articles.php';
+    }
+    if (!$hdrShowTerms && str_contains($u, '#sec-terms')) {
+        $mRow['url'] = '/terms.php';
+    }
+    if (!$hdrShowContacts && str_contains($u, '#sec-contacts')) {
+        $mRow['url'] = '/contacts.php';
+    }
+    $filteredMenuItems[] = $mRow;
+}
+
+$menuTree = buildPublicMenuTree($filteredMenuItems);
 $currentRequestUri = (string)($_SERVER['REQUEST_URI'] ?? '/index.php');
 
 renderGlobalBackgroundLayer($conn);
@@ -296,6 +325,7 @@ renderGlobalBackgroundLayer($conn);
                     <label for="hdr_req_subject">Направление</label>
                     <select id="hdr_req_subject" name="subject">
                         <option value="Коммерческое предложение">Коммерческое предложение</option>
+                        <option value="Готовое решение под ключ">Готовое решение под ключ</option>
                         <option value="Подбор оборудования и АСКУЭ">Подбор оборудования и АСКУЭ</option>
                         <option value="Разработка и интеграция">Разработка и интеграция</option>
                         <option value="Техническая поддержка">Техническая поддержка</option>

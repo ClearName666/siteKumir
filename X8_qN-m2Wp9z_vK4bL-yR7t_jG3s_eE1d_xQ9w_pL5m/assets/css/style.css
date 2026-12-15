@@ -1030,6 +1030,153 @@ body {
     transform: translateY(-2px);
 }
 
+/* ==================== ЕДИНАЯ СТИЛИЗАЦИЯ КНОПОК ВЫБОРА ФАЙЛОВ В АДМИНКЕ ==================== */
+
+input[type="file"]:not(.drop-zone__input):not(.bg-photo-input):not(.admin-file-picker__input) {
+    display: block;
+    width: 100%;
+    height: auto;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1.5px dashed #93c5fd;
+    background: #f8fbff;
+    color: #334155;
+    font-family: inherit;
+    font-size: 13.5px;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+input[type="file"]:not(.drop-zone__input):not(.bg-photo-input):not(.admin-file-picker__input):hover {
+    border-color: #2563eb;
+    background: #eff6ff;
+}
+
+input[type="file"]::file-selector-button,
+input[type="file"]::-webkit-file-upload-button {
+    margin-right: 12px;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.22);
+    transition: background 0.2s ease, transform 0.18s ease, box-shadow 0.2s ease;
+}
+
+input[type="file"]::file-selector-button:hover,
+input[type="file"]::-webkit-file-upload-button:hover {
+    background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+    box-shadow: 0 6px 14px rgba(37, 99, 235, 0.30);
+}
+
+/* Современный кастомный пикер документов и видео (.admin-file-picker) */
+.admin-file-picker {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 54px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1.5px dashed #93c5fd;
+    background: linear-gradient(180deg, #f8fbff 0%, #f1f7ff 100%);
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.admin-file-picker:hover,
+.admin-file-picker.is-dragover {
+    border-color: #2563eb;
+    background: #eaf3ff;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.admin-file-picker.has-file {
+    border-style: solid;
+    border-color: #3b82f6;
+    background: #eff6ff;
+}
+
+.admin-file-picker__input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.admin-file-picker__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 15px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.admin-file-picker:hover .admin-file-picker__btn {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.32);
+}
+
+.admin-file-picker__info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 2px;
+}
+
+.admin-file-picker__name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #1e3a6d;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.admin-file-picker__sub {
+    font-size: 11.5px;
+    color: #64748b;
+}
+
+.admin-uploaded-pill {
+    margin-top: 8px;
+    padding: 7px 12px;
+    border-radius: 9px;
+    background: #f1f5f9;
+    border: 1px solid #dbe4f0;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+}
+
+.admin-uploaded-pill a {
+    color: #1d4ed8;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.admin-uploaded-pill a:hover {
+    text-decoration: underline;
+}
+
 
 @keyframes fadeIn {
     from { opacity: 0; }

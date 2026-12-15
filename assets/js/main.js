@@ -325,15 +325,37 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ---------- Модальное окно «Оставить заявку» ----------
+    const openPrefilledRequestModal = ({ subject = '', message = '', trigger = null } = {}) => {
+        if (!requestModal) return;
+        if (reqStatus) {
+            reqStatus.hidden = true;
+            reqStatus.className = 'hdr-req-status';
+        }
+        const subjSelect = document.getElementById('hdr_req_subject');
+        const msgTextarea = document.getElementById('hdr_req_message');
+        if (subjSelect && subject) {
+            const hasOption = Array.from(subjSelect.options).some(opt => opt.value === subject);
+            if (hasOption) {
+                subjSelect.value = subject;
+            }
+        }
+        if (msgTextarea && message) {
+            msgTextarea.value = message;
+        }
+        openModal(requestModal, trigger, document.getElementById('hdr_req_name'));
+    };
+
+    window.kumirOpenRequestModal = openPrefilledRequestModal;
+
     const bindRequestTriggers = (el) => {
         if (!el || !requestModal) return;
         el.addEventListener('click', (e) => {
             e.preventDefault();
-            if (reqStatus) {
-                reqStatus.hidden = true;
-                reqStatus.className = 'hdr-req-status';
-            }
-            openModal(requestModal, el, document.getElementById('hdr_req_name'));
+            openPrefilledRequestModal({
+                subject: el.getAttribute('data-request-subject') || '',
+                message: el.getAttribute('data-request-message') || '',
+                trigger: el
+            });
         });
     };
 
@@ -393,6 +415,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const coopStatus = document.getElementById('coop_req_status');
     const coopSubmit = document.getElementById('coop_req_submit');
     bindAjaxFeedbackForm(coopForm, coopStatus, coopSubmit, 'coop-form-status');
+
+    const homeContactsForm = document.getElementById('home_contacts_form');
+    const homeContactsStatus = document.getElementById('home_contacts_status');
+    const homeContactsSubmit = document.getElementById('home_contacts_submit');
+    bindAjaxFeedbackForm(homeContactsForm, homeContactsStatus, homeContactsSubmit, 'contacts-inline-status');
+
+    window.kumirBindFeedbackForm = bindAjaxFeedbackForm;
 
     // ---------- Плавный переход по якорям (#sec-hero, #sec-advantages, /index.php#...) ----------
     const normalizePagePath = (p) => (!p || p === '/') ? '/index.php' : p;

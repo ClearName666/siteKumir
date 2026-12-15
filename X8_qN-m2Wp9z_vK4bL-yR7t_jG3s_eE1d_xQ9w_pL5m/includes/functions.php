@@ -31,6 +31,7 @@ const ALLOWED_ADMIN_TABLES = [
     'cooperation_items',
     'faq',
     'feedback',
+    'glossary_terms',
     'images',
     'menu_items',
     'news',
@@ -39,6 +40,8 @@ const ALLOWED_ADMIN_TABLES = [
     'product_requests',
     'products',
     'settings',
+    'setup_guides',
+    'turnkey_solutions',
 ];
 
 function assertAllowedTable(string $table): string {
@@ -420,6 +423,147 @@ function uploadImage(array $file, string $targetDir = '../assets/images/uploads/
     return ['success' => false, 'error' => 'Не удалось сохранить файл на сервере'];
 }
 
+/**
+ * Безопасная загрузка PDF-документов без зависимости от расширения fileinfo
+ */
+function uploadPdfDocument(array $file, int $maxSize = 15728640): array {
+    if (!isset($file['error']) || $file['error'] === UPLOAD_ERR_NO_FILE) {
+        return ['success' => false, 'error' => 'PDF-файл не выбран'];
+    }
+    if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE) {
+        return ['success' => false, 'error' => 'Размер PDF превышает лимит загрузки PHP (' . ini_get('upload_max_filesize') . ')'];
+    }
+    if ($file['error'] !== UPLOAD_ERR_OK) {
+        return ['success' => false, 'error' => 'Ошибка загрузки PDF (код: ' . (int)$file['error'] . ')'];
+    }
+    if (!isset($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
+        return ['success' => false, 'error' => 'Некорректный загруженный файл'];
+    }
+    if (($file['size'] ?? 0) > $maxSize) {
+        $maxMb = round($maxSize / 1048576, 1);
+        return ['success' => false, 'error' => "PDF слишком большой. Максимум: {$maxMb} МБ"];
+    }
+
+    $originalBase = basename((string)($file['name'] ?? 'document.pdf'));
+    $ext = strtolower(pathinfo($originalBase, PATHINFO_EXTENSION));
+    if ($ext !== 'pdf') {
+        return ['success' => false, 'error' => 'Разрешены только файлы в формате PDF (.pdf)'];
+    }
+
+    $fh = @fopen($file['tmp_name'], 'rb');
+    $header = $fh ? @fread($fh, 5) : false;
+    if ($fh) {
+        @fclose($fh);
+    }
+    if ($header !== '%PDF-') {
+        return ['success' => false, 'error' => 'Содержимое файла не соответствует формату PDF'];
+    }
+
+    if (function_exists('finfo_open')) {
+        $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo) {
+            $mime = @finfo_file($finfo, $file['tmp_name']);
+            @finfo_close($finfo);
+            if ($mime && !in_array($mime, ['application/pdf', 'application/x-pdf', 'application/octet-stream'], true)) {
+                return ['success' => false, 'error' => 'Недопустимый MIME-тип PDF: ' . $mime];
+            }
+        }
+    }
+
+    $projectRoot = defined('BASE_PATH') && BASE_PATH ? BASE_PATH : realpath(__DIR__ . '/../../');
+    $absDir = rtrim((string)$projectRoot, '/\\') . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'docs' . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR;
+
+    if (!is_dir($absDir) && !@mkdir($absDir, 0755, true)) {
+        return ['success' => false, 'error' => 'Не удалось создать директорию assets/docs/uploads'];
+    }
+
+    $nameNoExt = pathinfo($originalBase, PATHINFO_FILENAME);
+    $safeBase = preg_replace('/[^a-zA-Z0-9_-]/', '_', $nameNoExt) ?? 'doc';
+    $safeBase = substr(trim($safeBase, '_'), 0, 40) ?: 'doc';
+    $newFileName = bin2hex(random_bytes(8)) . '_' . time() . '_' . $safeBase . '.pdf';
+    $targetPath = $absDir . $newFileName;
+
+    if (move_uploaded_file($file['tmp_name'], $targetPath)) {
+        @chmod($targetPath, 0644);
+        return [
+            'success' => true,
+            'path'    => 'assets/docs/uploads/' . $newFileName,
+        ];
+    }
+
+    return ['success' => false, 'error' => 'Не удалось сохранить PDF на сервере'];
+}
+
+/**
+ * Безопасная загрузка видеофайлов (.mp4, .webm, .ogg) без зависимости от расширения fileinfo
+ */
+function uploadVideoFile(array $file, int $maxSize = 125829120): array {
+    if (!isset($file['error']) || $file['error'] === UPLOAD_ERR_NO_FILE) {
+        return ['success' => false, 'error' => 'Видеофайл не выбран'];
+    }
+    if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE) {
+        return ['success' => false, 'error' => 'Размер видео превышает лимит загрузки PHP (' . ini_get('upload_max_filesize') . '). Перезапустите start-local.bat.'];
+    }
+    if ($file['error'] !== UPLOAD_ERR_OK) {
+        return ['success' => false, 'error' => 'Ошибка загрузки видео (код: ' . (int)$file['error'] . ')'];
+    }
+    if (!isset($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
+        return ['success' => false, 'error' => 'Некорректный загруженный видеофайл'];
+    }
+    if (($file['size'] ?? 0) > $maxSize) {
+        $maxMb = round($maxSize / 1048576);
+        return ['success' => false, 'error' => "Видео слишком большое. Максимум: {$maxMb} МБ"];
+    }
+
+    $originalBase = basename((string)($file['name'] ?? 'video.mp4'));
+    $ext = strtolower(pathinfo($originalBase, PATHINFO_EXTENSION));
+    if (!in_array($ext, ['mp4', 'webm', 'ogg'], true)) {
+        return ['success' => false, 'error' => 'Разрешены только видеофайлы в форматах MP4, WebM или OGG'];
+    }
+
+    $fh = @fopen($file['tmp_name'], 'rb');
+    $header = $fh ? (string)@fread($fh, 16) : '';
+    if ($fh) {
+        @fclose($fh);
+    }
+
+    $validSignature = false;
+    if ($ext === 'mp4') {
+        $validSignature = (strlen($header) >= 8 && substr($header, 4, 4) === 'ftyp');
+    } elseif ($ext === 'webm') {
+        $validSignature = str_starts_with($header, "\x1A\x45\xDF\xA3");
+    } elseif ($ext === 'ogg') {
+        $validSignature = str_starts_with($header, 'OggS');
+    }
+
+    if (!$validSignature) {
+        return ['success' => false, 'error' => 'Содержимое файла не соответствует выбранному видеоформату (' . strtoupper($ext) . ')'];
+    }
+
+    $projectRoot = defined('BASE_PATH') && BASE_PATH ? BASE_PATH : realpath(__DIR__ . '/../../');
+    $absDir = rtrim((string)$projectRoot, '/\\') . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'videos' . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR;
+
+    if (!is_dir($absDir) && !@mkdir($absDir, 0755, true)) {
+        return ['success' => false, 'error' => 'Не удалось создать директорию assets/videos/uploads'];
+    }
+
+    $nameNoExt = pathinfo($originalBase, PATHINFO_FILENAME);
+    $safeBase = preg_replace('/[^a-zA-Z0-9_-]/', '_', $nameNoExt) ?? 'video';
+    $safeBase = substr(trim($safeBase, '_'), 0, 40) ?: 'video';
+    $newFileName = bin2hex(random_bytes(8)) . '_' . time() . '_' . $safeBase . '.' . $ext;
+    $targetPath = $absDir . $newFileName;
+
+    if (move_uploaded_file($file['tmp_name'], $targetPath)) {
+        @chmod($targetPath, 0644);
+        return [
+            'success' => true,
+            'path'    => 'assets/videos/uploads/' . $newFileName,
+        ];
+    }
+
+    return ['success' => false, 'error' => 'Не удалось сохранить видеофайл на сервере'];
+}
+
 function getAllFeedback(mysqli $conn): array {
     $result = $conn->query('SELECT * FROM feedback ORDER BY is_read ASC, created_at DESC');
     return $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
@@ -761,12 +905,15 @@ function getProductsList(mysqli $conn, int $limit, int $offset): array {
 
 function addProduct(mysqli $conn, array $data): int|false {
     global $cache;
+    ensureSectionsV3Schema($conn);
+    $resourceType = (string)($data['resource_type'] ?? '');
+    $segments = (string)($data['segments'] ?? '');
     $stmt = $conn->prepare(
-        'INSERT INTO products (category_id, name, slug, description, full_description, image_path, price, specifications, is_available, sort_order, is_active)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO products (category_id, name, slug, description, full_description, image_path, price, specifications, resource_type, segments, is_available, sort_order, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     $stmt->bind_param(
-        'isssssdsiii',
+        'isssssdsssiii',
         $data['category_id'],
         $data['name'],
         $data['slug'],
@@ -775,6 +922,8 @@ function addProduct(mysqli $conn, array $data): int|false {
         $data['image_path'],
         $data['price'],
         $data['specifications'],
+        $resourceType,
+        $segments,
         $data['is_available'],
         $data['sort_order'],
         $data['is_active']
@@ -796,6 +945,7 @@ function addProduct(mysqli $conn, array $data): int|false {
 
 function updateProduct(mysqli $conn, int $id, array $data): bool {
     global $cache;
+    ensureSectionsV3Schema($conn);
 
     $oldImagePath = null;
     $sel = $conn->prepare('SELECT image_path FROM products WHERE id = ?');
@@ -807,13 +957,16 @@ function updateProduct(mysqli $conn, int $id, array $data): bool {
     }
     $sel->close();
 
+    $resourceType = (string)($data['resource_type'] ?? '');
+    $segments = (string)($data['segments'] ?? '');
+
     $stmt = $conn->prepare(
         'UPDATE products
-         SET category_id = ?, name = ?, slug = ?, description = ?, full_description = ?, image_path = ?, price = ?, specifications = ?, is_available = ?, sort_order = ?, is_active = ?, updated_at = NOW()
+         SET category_id = ?, name = ?, slug = ?, description = ?, full_description = ?, image_path = ?, price = ?, specifications = ?, resource_type = ?, segments = ?, is_available = ?, sort_order = ?, is_active = ?, updated_at = NOW()
          WHERE id = ?'
     );
     $stmt->bind_param(
-        'isssssdsiiii',
+        'isssssdsssiiii',
         $data['category_id'],
         $data['name'],
         $data['slug'],
@@ -822,6 +975,8 @@ function updateProduct(mysqli $conn, int $id, array $data): bool {
         $data['image_path'],
         $data['price'],
         $data['specifications'],
+        $resourceType,
+        $segments,
         $data['is_available'],
         $data['sort_order'],
         $data['is_active'],
@@ -1702,17 +1857,20 @@ function getArticleById(mysqli $conn, int $id): ?array {
 
 function addArticle(mysqli $conn, array $data): bool {
     global $cache;
+    ensureSectionsV3Schema($conn);
+    $topic = (string)($data['topic'] ?? '');
     $stmt = $conn->prepare(
-        'INSERT INTO articles (title, slug, excerpt, content, author, image_path, is_published, published_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO articles (title, slug, excerpt, content, author, topic, image_path, is_published, published_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     $stmt->bind_param(
-        'ssssssis',
+        'sssssssis',
         $data['title'],
         $data['slug'],
         $data['excerpt'],
         $data['content'],
         $data['author'],
+        $topic,
         $data['image_path'],
         $data['is_published'],
         $data['published_at']
@@ -1729,6 +1887,7 @@ function addArticle(mysqli $conn, array $data): bool {
 
 function updateArticle(mysqli $conn, int $id, array $data): bool {
     global $cache;
+    ensureSectionsV3Schema($conn);
 
     $oldImagePath = null;
     $sel = $conn->prepare('SELECT image_path FROM articles WHERE id = ?');
@@ -1740,18 +1899,20 @@ function updateArticle(mysqli $conn, int $id, array $data): bool {
     }
     $sel->close();
 
+    $topic = (string)($data['topic'] ?? '');
     $stmt = $conn->prepare(
         'UPDATE articles
-         SET title = ?, slug = ?, excerpt = ?, content = ?, author = ?, image_path = ?, is_published = ?, published_at = ?, updated_at = NOW()
+         SET title = ?, slug = ?, excerpt = ?, content = ?, author = ?, topic = ?, image_path = ?, is_published = ?, published_at = ?, updated_at = NOW()
          WHERE id = ?'
     );
     $stmt->bind_param(
-        'ssssssisi',
+        'sssssssisi',
         $data['title'],
         $data['slug'],
         $data['excerpt'],
         $data['content'],
         $data['author'],
+        $topic,
         $data['image_path'],
         $data['is_published'],
         $data['published_at'],
@@ -2352,6 +2513,468 @@ function deleteCooperationItem(mysqli $conn, int $id): bool {
 
     if ($ok) {
         clearCooperationCache();
+    }
+    return $ok;
+}
+
+/**
+ * Ленивая инициализация схемы v3 ТОЛЬКО при работе в админ-панели (никогда не вызывается на публичных GET-запросах)
+ */
+function ensureSectionsV3Schema(mysqli $conn): void {
+    static $checked = false;
+    if ($checked) {
+        return;
+    }
+    $checked = true;
+
+    try {
+        @$conn->query("CREATE TABLE IF NOT EXISTS glossary_terms (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            term VARCHAR(180) NOT NULL,
+            definition TEXT NOT NULL,
+            icon_key VARCHAR(40) NOT NULL DEFAULT 'book',
+            sort_order INT NOT NULL DEFAULT 0,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_terms_active_sort (is_active, sort_order)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        @$conn->query("CREATE TABLE IF NOT EXISTS turnkey_solutions (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            badge_code VARCHAR(8) NOT NULL DEFAULT 'А',
+            title VARCHAR(180) NOT NULL,
+            icon_key VARCHAR(40) NOT NULL DEFAULT 'gov',
+            equipment_note VARCHAR(255) NOT NULL DEFAULT '',
+            install_note VARCHAR(255) NOT NULL DEFAULT '',
+            service_note VARCHAR(255) NOT NULL DEFAULT '',
+            price_label VARCHAR(120) NOT NULL DEFAULT '',
+            price_note VARCHAR(255) NOT NULL DEFAULT '',
+            is_featured TINYINT(1) NOT NULL DEFAULT 0,
+            sort_order INT NOT NULL DEFAULT 0,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_solutions_active_sort (is_active, sort_order)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        @$conn->query("CREATE TABLE IF NOT EXISTS setup_guides (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            title VARCHAR(255) NOT NULL,
+            subtitle VARCHAR(500) NOT NULL DEFAULT '',
+            icon_key VARCHAR(40) NOT NULL DEFAULT 'user',
+            video_caption VARCHAR(255) NOT NULL DEFAULT '',
+            video_duration VARCHAR(32) NOT NULL DEFAULT '2:00',
+            video_url VARCHAR(500) NOT NULL DEFAULT '',
+            steps_text TEXT NULL,
+            pdf_url VARCHAR(500) NOT NULL DEFAULT '',
+            sort_order INT NOT NULL DEFAULT 0,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_guides_active_sort (is_active, sort_order)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $cols = [
+            ['articles', 'topic', "VARCHAR(100) NOT NULL DEFAULT '' AFTER `author`"],
+            ['products', 'resource_type', "VARCHAR(60) NOT NULL DEFAULT '' AFTER `specifications`"],
+            ['products', 'segments', "VARCHAR(200) NOT NULL DEFAULT '' AFTER `resource_type`"],
+        ];
+        foreach ($cols as [$tbl, $col, $def]) {
+            $chk = @$conn->query("SHOW COLUMNS FROM `{$tbl}` LIKE '{$col}'");
+            $has = ($chk && $chk->num_rows > 0);
+            if ($chk) {
+                $chk->free();
+            }
+            if (!$has) {
+                @$conn->query("ALTER TABLE `{$tbl}` ADD COLUMN `{$col}` {$def}");
+            }
+        }
+
+        // Однократное начальное заполнение при первом открытии админки до CLI-миграции
+        $seedMarker = getSetting($conn, 'sections_v3_seeded', '');
+        if ((string)$seedMarker !== '1') {
+            $cntT = @$conn->query('SELECT COUNT(*) AS c FROM glossary_terms');
+            $nT = (int)(($cntT ? $cntT->fetch_assoc() : null)['c'] ?? 0);
+            if ($cntT) $cntT->free();
+            if ($nT === 0 && function_exists('getDefaultGlossaryTerms')) {
+                $ins = $conn->prepare('INSERT INTO glossary_terms (term, definition, icon_key, sort_order, is_active) VALUES (?, ?, ?, ?, ?)');
+                if ($ins) {
+                    foreach (getDefaultGlossaryTerms() as $r) {
+                        $ins->bind_param('sssii', $r['term'], $r['definition'], $r['icon_key'], $r['sort_order'], $r['is_active']);
+                        $ins->execute();
+                    }
+                    $ins->close();
+                }
+            }
+
+            $cntS = @$conn->query('SELECT COUNT(*) AS c FROM turnkey_solutions');
+            $nS = (int)(($cntS ? $cntS->fetch_assoc() : null)['c'] ?? 0);
+            if ($cntS) $cntS->free();
+            if ($nS === 0 && function_exists('getDefaultTurnkeySolutions')) {
+                $ins = $conn->prepare('INSERT INTO turnkey_solutions (badge_code, title, icon_key, equipment_note, install_note, service_note, price_label, price_note, is_featured, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                if ($ins) {
+                    foreach (getDefaultTurnkeySolutions() as $r) {
+                        $ins->bind_param('ssssssssiii', $r['badge_code'], $r['title'], $r['icon_key'], $r['equipment_note'], $r['install_note'], $r['service_note'], $r['price_label'], $r['price_note'], $r['is_featured'], $r['sort_order'], $r['is_active']);
+                        $ins->execute();
+                    }
+                    $ins->close();
+                }
+            }
+
+            $cntG = @$conn->query('SELECT COUNT(*) AS c FROM setup_guides');
+            $nG = (int)(($cntG ? $cntG->fetch_assoc() : null)['c'] ?? 0);
+            if ($cntG) $cntG->free();
+            if ($nG === 0 && function_exists('getDefaultSetupGuides')) {
+                $ins = $conn->prepare('INSERT INTO setup_guides (title, subtitle, icon_key, video_caption, video_duration, video_url, steps_text, pdf_url, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                if ($ins) {
+                    foreach (getDefaultSetupGuides() as $r) {
+                        $ins->bind_param('ssssssssii', $r['title'], $r['subtitle'], $r['icon_key'], $r['video_caption'], $r['video_duration'], $r['video_url'], $r['steps_text'], $r['pdf_url'], $r['sort_order'], $r['is_active']);
+                        $ins->execute();
+                    }
+                    $ins->close();
+                }
+            }
+
+            updateOrInsertSetting($conn, 'sections_v3_seeded', '1');
+            clearGlossaryCache();
+            clearSolutionsCache();
+            clearGuidesCache();
+        }
+    } catch (Throwable $e) {
+        error_log('ensureSectionsV3Schema error: ' . $e->getMessage());
+    }
+}
+
+// ==================== СПРАВОЧНИК ТЕРМИНОВ (ADMIN CRUD) ====================
+function clearGlossaryCache(): void {
+    global $cache;
+    if ($cache instanceof Cache) {
+        $cache->deleteByPrefix('terms_');
+        $cache->deleteByPrefix('sitemap_xml_');
+    }
+}
+
+function getGlossaryAdminList(mysqli $conn): array {
+    global $cache;
+    ensureSectionsV3Schema($conn);
+    $cacheKey = 'terms_admin_all';
+    $cached = $cache->get($cacheKey);
+    if (is_array($cached)) {
+        return $cached;
+    }
+    $res = $conn->query('SELECT * FROM glossary_terms ORDER BY sort_order ASC, id ASC');
+    $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+    if ($res) $res->free();
+    $cache->set($cacheKey, $rows);
+    return $rows;
+}
+
+function getGlossaryTermById(mysqli $conn, int $id): ?array {
+    global $cache;
+    ensureSectionsV3Schema($conn);
+    $cacheKey = 'terms_item_' . $id;
+    $cached = $cache->get($cacheKey);
+    if (is_array($cached)) {
+        return $cached;
+    }
+    $stmt = $conn->prepare('SELECT * FROM glossary_terms WHERE id = ? LIMIT 1');
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $row = $res ? $res->fetch_assoc() : null;
+    $stmt->close();
+    if ($row) {
+        $cache->set($cacheKey, $row);
+    }
+    return $row ?: null;
+}
+
+function addGlossaryTerm(mysqli $conn, array $data): bool {
+    ensureSectionsV3Schema($conn);
+    $stmt = $conn->prepare('INSERT INTO glossary_terms (term, definition, icon_key, sort_order, is_active) VALUES (?, ?, ?, ?, ?)');
+    $stmt->bind_param('sssii', $data['term'], $data['definition'], $data['icon_key'], $data['sort_order'], $data['is_active']);
+    $ok = $stmt->execute();
+    $stmt->close();
+    if ($ok) {
+        clearGlossaryCache();
+    }
+    return $ok;
+}
+
+function updateGlossaryTerm(mysqli $conn, int $id, array $data): bool {
+    ensureSectionsV3Schema($conn);
+    $stmt = $conn->prepare('UPDATE glossary_terms SET term = ?, definition = ?, icon_key = ?, sort_order = ?, is_active = ? WHERE id = ?');
+    $stmt->bind_param('sssiii', $data['term'], $data['definition'], $data['icon_key'], $data['sort_order'], $data['is_active'], $id);
+    $ok = $stmt->execute();
+    $stmt->close();
+    if ($ok) {
+        clearGlossaryCache();
+    }
+    return $ok;
+}
+
+function deleteGlossaryTerm(mysqli $conn, int $id): bool {
+    ensureSectionsV3Schema($conn);
+    $stmt = $conn->prepare('DELETE FROM glossary_terms WHERE id = ?');
+    $stmt->bind_param('i', $id);
+    $ok = $stmt->execute();
+    $stmt->close();
+    if ($ok) {
+        clearGlossaryCache();
+    }
+    return $ok;
+}
+
+// ==================== ГОТОВЫЕ РЕШЕНИЯ ПОД КЛЮЧ (ADMIN CRUD) ====================
+function clearSolutionsCache(): void {
+    global $cache;
+    if ($cache instanceof Cache) {
+        $cache->deleteByPrefix('solutions_');
+        $cache->deleteByPrefix('sitemap_xml_');
+    }
+}
+
+function getSolutionsAdminList(mysqli $conn): array {
+    global $cache;
+    ensureSectionsV3Schema($conn);
+    $cacheKey = 'solutions_admin_all';
+    $cached = $cache->get($cacheKey);
+    if (is_array($cached)) {
+        return $cached;
+    }
+    $res = $conn->query('SELECT * FROM turnkey_solutions ORDER BY sort_order ASC, id ASC');
+    $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+    if ($res) $res->free();
+    $cache->set($cacheKey, $rows);
+    return $rows;
+}
+
+function getSolutionById(mysqli $conn, int $id): ?array {
+    global $cache;
+    ensureSectionsV3Schema($conn);
+    $cacheKey = 'solutions_item_' . $id;
+    $cached = $cache->get($cacheKey);
+    if (is_array($cached)) {
+        return $cached;
+    }
+    $stmt = $conn->prepare('SELECT * FROM turnkey_solutions WHERE id = ? LIMIT 1');
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $row = $res ? $res->fetch_assoc() : null;
+    $stmt->close();
+    if ($row) {
+        $cache->set($cacheKey, $row);
+    }
+    return $row ?: null;
+}
+
+function addSolution(mysqli $conn, array $data): bool {
+    ensureSectionsV3Schema($conn);
+    if (!empty($data['is_featured'])) {
+        $conn->query('UPDATE turnkey_solutions SET is_featured = 0');
+    }
+    $stmt = $conn->prepare(
+        'INSERT INTO turnkey_solutions (badge_code, title, icon_key, equipment_note, install_note, service_note, price_label, price_note, is_featured, sort_order, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    $stmt->bind_param(
+        'ssssssssiii',
+        $data['badge_code'],
+        $data['title'],
+        $data['icon_key'],
+        $data['equipment_note'],
+        $data['install_note'],
+        $data['service_note'],
+        $data['price_label'],
+        $data['price_note'],
+        $data['is_featured'],
+        $data['sort_order'],
+        $data['is_active']
+    );
+    $ok = $stmt->execute();
+    $stmt->close();
+    if ($ok) {
+        clearSolutionsCache();
+    }
+    return $ok;
+}
+
+function updateSolution(mysqli $conn, int $id, array $data): bool {
+    ensureSectionsV3Schema($conn);
+    if (!empty($data['is_featured'])) {
+        $stmtReset = $conn->prepare('UPDATE turnkey_solutions SET is_featured = 0 WHERE id != ?');
+        $stmtReset->bind_param('i', $id);
+        $stmtReset->execute();
+        $stmtReset->close();
+    }
+    $stmt = $conn->prepare(
+        'UPDATE turnkey_solutions
+         SET badge_code = ?, title = ?, icon_key = ?, equipment_note = ?, install_note = ?, service_note = ?, price_label = ?, price_note = ?, is_featured = ?, sort_order = ?, is_active = ?
+         WHERE id = ?'
+    );
+    $stmt->bind_param(
+        'ssssssssiiii',
+        $data['badge_code'],
+        $data['title'],
+        $data['icon_key'],
+        $data['equipment_note'],
+        $data['install_note'],
+        $data['service_note'],
+        $data['price_label'],
+        $data['price_note'],
+        $data['is_featured'],
+        $data['sort_order'],
+        $data['is_active'],
+        $id
+    );
+    $ok = $stmt->execute();
+    $stmt->close();
+    if ($ok) {
+        clearSolutionsCache();
+    }
+    return $ok;
+}
+
+function deleteSolution(mysqli $conn, int $id): bool {
+    ensureSectionsV3Schema($conn);
+    $stmt = $conn->prepare('DELETE FROM turnkey_solutions WHERE id = ?');
+    $stmt->bind_param('i', $id);
+    $ok = $stmt->execute();
+    $stmt->close();
+    if ($ok) {
+        clearSolutionsCache();
+    }
+    return $ok;
+}
+
+// ==================== РУКОВОДСТВА И ИНСТРУКЦИИ (ADMIN CRUD) ====================
+function clearGuidesCache(): void {
+    global $cache;
+    if ($cache instanceof Cache) {
+        $cache->deleteByPrefix('guides_');
+        $cache->deleteByPrefix('sitemap_xml_');
+    }
+}
+
+function getGuidesAdminList(mysqli $conn): array {
+    global $cache;
+    ensureSectionsV3Schema($conn);
+    $cacheKey = 'guides_admin_all';
+    $cached = $cache->get($cacheKey);
+    if (is_array($cached)) {
+        return $cached;
+    }
+    $res = $conn->query('SELECT * FROM setup_guides ORDER BY sort_order ASC, id ASC');
+    $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+    if ($res) $res->free();
+    $cache->set($cacheKey, $rows);
+    return $rows;
+}
+
+function getGuideById(mysqli $conn, int $id): ?array {
+    global $cache;
+    ensureSectionsV3Schema($conn);
+    $cacheKey = 'guides_item_' . $id;
+    $cached = $cache->get($cacheKey);
+    if (is_array($cached)) {
+        return $cached;
+    }
+    $stmt = $conn->prepare('SELECT * FROM setup_guides WHERE id = ? LIMIT 1');
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $row = $res ? $res->fetch_assoc() : null;
+    $stmt->close();
+    if ($row) {
+        $cache->set($cacheKey, $row);
+    }
+    return $row ?: null;
+}
+
+function addGuide(mysqli $conn, array $data): bool {
+    ensureSectionsV3Schema($conn);
+    $stmt = $conn->prepare(
+        'INSERT INTO setup_guides (title, subtitle, icon_key, video_caption, video_duration, video_url, steps_text, pdf_url, sort_order, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    $stmt->bind_param(
+        'ssssssssii',
+        $data['title'],
+        $data['subtitle'],
+        $data['icon_key'],
+        $data['video_caption'],
+        $data['video_duration'],
+        $data['video_url'],
+        $data['steps_text'],
+        $data['pdf_url'],
+        $data['sort_order'],
+        $data['is_active']
+    );
+    $ok = $stmt->execute();
+    $stmt->close();
+    if ($ok) {
+        clearGuidesCache();
+    }
+    return $ok;
+}
+
+function updateGuide(mysqli $conn, int $id, array $data): bool {
+    ensureSectionsV3Schema($conn);
+    $oldPdf = '';
+    $oldVideo = '';
+    $existing = getGuideById($conn, $id);
+    if ($existing) {
+        $oldPdf = (string)($existing['pdf_url'] ?? '');
+        $oldVideo = (string)($existing['video_url'] ?? '');
+    }
+
+    $stmt = $conn->prepare(
+        'UPDATE setup_guides
+         SET title = ?, subtitle = ?, icon_key = ?, video_caption = ?, video_duration = ?, video_url = ?, steps_text = ?, pdf_url = ?, sort_order = ?, is_active = ?
+         WHERE id = ?'
+    );
+    $stmt->bind_param(
+        'ssssssssiii',
+        $data['title'],
+        $data['subtitle'],
+        $data['icon_key'],
+        $data['video_caption'],
+        $data['video_duration'],
+        $data['video_url'],
+        $data['steps_text'],
+        $data['pdf_url'],
+        $data['sort_order'],
+        $data['is_active'],
+        $id
+    );
+    $ok = $stmt->execute();
+    $stmt->close();
+    if ($ok) {
+        if ($oldPdf !== '' && $oldPdf !== $data['pdf_url']) {
+            deleteImageFromServer($oldPdf);
+        }
+        if ($oldVideo !== '' && $oldVideo !== $data['video_url'] && str_starts_with(ltrim($oldVideo, '/'), 'assets/videos/uploads/')) {
+            deleteImageFromServer($oldVideo);
+        }
+        clearGuidesCache();
+    }
+    return $ok;
+}
+
+function deleteGuide(mysqli $conn, int $id): bool {
+    ensureSectionsV3Schema($conn);
+    $existing = getGuideById($conn, $id);
+    $stmt = $conn->prepare('DELETE FROM setup_guides WHERE id = ?');
+    $stmt->bind_param('i', $id);
+    $ok = $stmt->execute();
+    $stmt->close();
+    if ($ok) {
+        if ($existing && !empty($existing['pdf_url'])) {
+            deleteImageFromServer((string)$existing['pdf_url']);
+        }
+        if ($existing && !empty($existing['video_url']) && str_starts_with(ltrim((string)$existing['video_url'], '/'), 'assets/videos/uploads/')) {
+            deleteImageFromServer((string)$existing['video_url']);
+        }
+        clearGuidesCache();
     }
     return $ok;
 }

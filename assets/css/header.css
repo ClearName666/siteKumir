@@ -1040,7 +1040,18 @@ body.no-scroll {
 }
 
 /* ---------- Адаптивные брейкпоинты шапки ---------- */
-@media (max-width: 1380px) {
+@media (max-width: 1620px) {
+    .main-nav {
+        gap: 2px;
+    }
+
+    .nav-link {
+        padding: 8px 11px;
+        font-size: 14.5px;
+    }
+}
+
+@media (max-width: 1480px) {
     .main-nav {
         display: none;
     }
@@ -1136,5 +1147,22 @@ body.no-scroll {
 
     .mobile-actions-grid {
         grid-template-columns: 1fr;
+    }
+}
+
+@media print {
+    #siteHeader,
+    .main-header,
+    #mobileMenu,
+    .mobile-menu,
+    .hdr-modal-backdrop,
+    #siteSearchModal,
+    #headerRequestModal,
+    #sec-footer,
+    .main-footer,
+    .site-global-bg,
+    .section-snap-nav {
+        display: none !important;
+        visibility: hidden !important;
     }
 }
