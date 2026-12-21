@@ -80,7 +80,7 @@ $currentUrl = getCurrentUrl(true, false);
 
         <header class="guides-head">
             <h1 class="guides-title"><?= e($guidesTitle) ?></h1>
-            <p class="guides-subtitle"><?= e($guidesSubtitle) ?></p>
+            <p class="guides-subtitle"><?= eMultiline($guidesSubtitle) ?></p>
         </header>
 
         <?php if (!empty($guides)):
@@ -111,7 +111,7 @@ $currentUrl = getCurrentUrl(true, false);
                             <span class="guides-tab-btn__body">
                                 <span class="guides-tab-btn__title"><?= e((string)($gItem['title'] ?? '')) ?></span>
                                 <?php if (trim((string)($gItem['subtitle'] ?? '')) !== ''): ?>
-                                <span class="guides-tab-btn__sub"><?= e((string)$gItem['subtitle']) ?></span>
+                                <span class="guides-tab-btn__sub"><?= eMultiline((string)$gItem['subtitle']) ?></span>
                                 <?php endif; ?>
                             </span>
                             <span class="guides-tab-btn__chevron" aria-hidden="true">
@@ -137,7 +137,7 @@ $currentUrl = getCurrentUrl(true, false);
                     );
                     $caption = trim((string)($gItem['video_caption'] ?? ''))
                         ?: (string)($gItem['title'] ?? '');
-                    $stepsList = array_values(array_filter(array_map('trim', preg_split('/\R/u', (string)($gItem['steps_text'] ?? '')) ?: [])));
+                    $stepsList = splitTextLines((string)($gItem['steps_text'] ?? ''));
                 ?>
                 <section class="guide-detail-pane<?= $isAct ? ' is-active' : '' ?>"
                          id="guide-pane-<?= $gId ?>"

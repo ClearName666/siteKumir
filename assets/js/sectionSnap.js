@@ -407,6 +407,121 @@
         animRafId = requestAnimationFrame(tick);
     };
 
+    if ('scrollRestoration' in window.history) {
+        window.history.scrollRestoration = 'manual';
+    }
+
+    const SNAP_STATE_KEY = 'kumir_home_snap_v2';
+    let persistStateTimer = null;
+    let suppressNextHashChange = false;
+
+    const buildSnapSnapshot = () => {
+        const inFooter = window.scrollY > maxDeckScroll + 10;
+        const st = stages[activeIndex] || stages[0];
+        return {
+            path: window.location.pathname || '/index.php',
+            stageId: (st && st.el && st.el.id) ? st.el.id : '',
+            stageIndex: activeIndex,
+            innerOffset: (!inFooter && st && st.lastInnerY > 0) ? Math.round(st.lastInnerY) : 0,
+            inFooter: inFooter,
+            footerDelta: inFooter ? Math.max(0, Math.round(window.scrollY - maxDeckScroll)) : 0,
+            ts: Date.now()
+        };
+    };
+
+    const resolveSnapshotScrollY = (snap) => {
+        if (!snap || typeof snap !== 'object' || !stages.length) return null;
+        if (snap.inFooter) {
+            return clamp(maxDeckScroll + (Number(snap.footerDelta) || 0), 0, getDocMaxScroll());
+        }
+        let idx = -1;
+        if (snap.stageId) {
+            idx = stages.findIndex(s => s.el && s.el.id === snap.stageId);
+        }
+        if (idx === -1) {
+            idx = clamp(Number(snap.stageIndex) || 0, 0, stages.length - 1);
+        }
+        const st = stages[idx];
+        const inner = clamp(Number(snap.innerOffset) || 0, 0, st.innerTravel || 0);
+        return st.segStart + inner;
+    };
+
+    const persistSnapState = (stripStaleHash = false) => {
+        if (!stages.length) return;
+        const snap = buildSnapSnapshot();
+        try {
+            window.sessionStorage.setItem(SNAP_STATE_KEY, JSON.stringify(snap));
+        } catch {
+            // Игнорируем ограничения приватного режима браузера
+        }
+
+        if (!window.history || typeof window.history.replaceState !== 'function') return;
+
+        let nextUrl = window.location.pathname + window.location.search + window.location.hash;
+        if (stripStaleHash && window.location.hash) {
+            const isKnownStageHash = stages.some(s => s.el && ('#' + s.el.id) === window.location.hash);
+            if (isKnownStageHash) {
+                const expectedHash = (!snap.inFooter && snap.stageIndex > 0 && snap.stageId)
+                    ? ('#' + snap.stageId)
+                    : '';
+                if (expectedHash !== window.location.hash) {
+                    nextUrl = window.location.pathname + window.location.search + expectedHash;
+                }
+            }
+        }
+
+        try {
+            const mergedState = Object.assign({}, window.history.state || {}, { kumirSnap: snap });
+            window.history.replaceState(mergedState, '', nextUrl);
+        } catch {
+            // Игнорируем ошибки replaceState
+        }
+    };
+
+    const schedulePersistSnapState = (stripStaleHash = true) => {
+        clearTimeout(persistStateTimer);
+        persistStateTimer = setTimeout(() => {
+            if (!isSpringAnimating) {
+                persistSnapState(stripStaleHash);
+            }
+        }, 160);
+    };
+
+    window.kumirSaveSnapHistoryState = () => persistSnapState(false);
+
+    window.kumirPushStageHash = (hashStr, targetEl) => {
+        if (!targetEl) return false;
+        const idx = stages.findIndex(s => s.el === targetEl || s.el.contains(targetEl));
+        if (idx === -1) return false;
+
+        persistSnapState(false);
+
+        const targetStage = stages[idx];
+        const cleanHash = hashStr && hashStr.startsWith('#') ? hashStr : ('#' + (targetStage.el.id || ''));
+        const nextSnap = {
+            path: window.location.pathname || '/index.php',
+            stageId: targetStage.el.id || '',
+            stageIndex: idx,
+            innerOffset: 0,
+            inFooter: false,
+            footerDelta: 0,
+            ts: Date.now()
+        };
+
+        try {
+            window.sessionStorage.setItem(SNAP_STATE_KEY, JSON.stringify(nextSnap));
+        } catch {}
+
+        if (window.history && typeof window.history.pushState === 'function' && window.location.hash !== cleanHash) {
+            try {
+                window.history.pushState({ kumirSnap: nextSnap }, '', cleanHash);
+            } catch {}
+        }
+
+        jumpToStage(idx, false);
+        return true;
+    };
+
     window.kumirSnapToElement = (targetEl) => {
         if (!targetEl) return false;
         const idx = stages.findIndex(s => s.el === targetEl || s.el.contains(targetEl));
@@ -497,6 +612,7 @@
             if (!touchActive && currentY < maxDeckScroll) {
                 snapIdleTimer = setTimeout(snapIfInTransitionZone, 110);
             }
+            schedulePersistSnapState(true);
         }
     }, { passive: true });
 
@@ -739,19 +855,120 @@
         resizeTimer = setTimeout(recalcTimeline, 120);
     }, { passive: true });
 
+    const isBackForwardNavigation = (persisted = false) => {
+        if (persisted) return true;
+        try {
+            const navEntries = window.performance?.getEntriesByType?.('navigation');
+            if (navEntries && navEntries[0] && navEntries[0].type === 'back_forward') {
+                return true;
+            }
+        } catch {}
+        return Boolean(window.performance?.navigation && window.performance.navigation.type === 2);
+    };
+
+    const restoreInitialPosition = (persisted = false) => {
+        recalcTimeline();
+
+        const backForward = isBackForwardNavigation(persisted);
+        const stateSnap = (window.history.state && window.history.state.kumirSnap)
+            ? window.history.state.kumirSnap
+            : null;
+
+        let sessionSnap = null;
+        if (!stateSnap && backForward) {
+            try {
+                const raw = window.sessionStorage.getItem(SNAP_STATE_KEY);
+                if (raw) {
+                    sessionSnap = JSON.parse(raw);
+                }
+            } catch {}
+        }
+
+        const snapToApply = backForward
+            ? (stateSnap || sessionSnap)
+            : (!window.location.hash ? stateSnap : null);
+
+        if (snapToApply) {
+            const destY = resolveSnapshotScrollY(snapToApply);
+            if (destY !== null) {
+                stopAnimation();
+                deckStage.scrollTop = 0;
+                window.scrollTo(0, destY);
+                renderScene(destY);
+                return;
+            }
+        }
+
+        if (window.location.hash) {
+            alignToLocationHash(true);
+        } else {
+            window.scrollTo(0, 0);
+            renderScene(0);
+        }
+    };
+
+    window.addEventListener('popstate', (e) => {
+        const snap = (e.state && e.state.kumirSnap) ? e.state.kumirSnap : null;
+        if (snap) {
+            suppressNextHashChange = true;
+            setTimeout(() => { suppressNextHashChange = false; }, 60);
+
+            if (snap.inFooter) {
+                const destY = resolveSnapshotScrollY(snap);
+                if (destY !== null) {
+                    springScrollTo(destY, 640);
+                }
+                return;
+            }
+
+            let idx = -1;
+            if (snap.stageId) {
+                idx = stages.findIndex(s => s.el && s.el.id === snap.stageId);
+            }
+            if (idx === -1) {
+                idx = clamp(Number(snap.stageIndex) || 0, 0, stages.length - 1);
+            }
+            jumpToStage(idx, false);
+            return;
+        }
+
+        if (window.location.hash) {
+            suppressNextHashChange = true;
+            setTimeout(() => { suppressNextHashChange = false; }, 60);
+            alignToLocationHash(false);
+        } else {
+            jumpToStage(0, false);
+        }
+    });
+
     window.addEventListener('hashchange', () => {
+        if (suppressNextHashChange) return;
         alignToLocationHash(false);
     });
 
-    window.addEventListener('load', () => {
-        recalcTimeline();
-        if (window.location.hash) {
-            alignToLocationHash(true);
+    window.addEventListener('pagehide', () => {
+        persistSnapState(false);
+    });
+
+    window.addEventListener('pageshow', (e) => {
+        if (e.persisted) {
+            restoreInitialPosition(true);
         }
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!(e.target instanceof Element)) return;
+        const link = e.target.closest('a[href]');
+        if (!link) return;
+        const href = link.getAttribute('href') || '';
+        if (href && !href.startsWith('#') && !href.startsWith('javascript:')) {
+            persistSnapState(false);
+        }
+    }, true);
+
+    window.addEventListener('load', () => {
+        restoreInitialPosition(false);
     }, { once: true });
 
-    recalcTimeline();
-    if (window.location.hash) {
-        alignToLocationHash(true);
-    }
+    restoreInitialPosition(false);
 })();

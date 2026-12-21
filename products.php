@@ -288,7 +288,7 @@ function renderCatalogFilterTypeIcon(string $type): string {
                 <?php elseif (!empty($productData['description'])): ?>
                 <div class="product-full-description">
                     <h3 class="full-description-title">Описание</h3>
-                    <div class="description-content"><p><?= e((string)$productData['description']) ?></p></div>
+                    <div class="description-content"><p><?= eMultiline((string)$productData['description']) ?></p></div>
                 </div>
                 <?php endif; ?>
 
@@ -314,7 +314,7 @@ function renderCatalogFilterTypeIcon(string $type): string {
 
             <header class="catalog-head">
                 <h1 class="catalog-title"><?= e($categoryData ? (string)$categoryData['name'] : $catalogHeading) ?></h1>
-                <p class="catalog-subtitle"><?= e($categoryData && !empty($categoryData['description']) ? (string)$categoryData['description'] : $catalogSubheading) ?></p>
+                <p class="catalog-subtitle"><?= eMultiline($categoryData && !empty($categoryData['description']) ? (string)$categoryData['description'] : $catalogSubheading) ?></p>
             </header>
 
             <!-- Верхняя панель 3 карточек фильтрации -->

@@ -19,6 +19,32 @@ $allowedIcons = [
 $action = (string)($_GET['action'] ?? 'list');
 $id = (int)($_GET['id'] ?? 0);
 
+// Сохранение заголовка и подзаголовка страницы /solutions.php
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_solutions_header'])) {
+    requireValidCsrf('solutions.php');
+    $pageHeading = safeSubstr(cleanInput($_POST['solutions_page_title'] ?? ''), 0, 200) ?: 'ГОТОВОЕ РЕШЕНИЕ ПОД КЛЮЧ';
+    $pageSubheading = safeSubstr(cleanText($_POST['solutions_page_subtitle'] ?? ''), 0, 600) ?: 'Комплексные решения: оборудование, установка и сервисное обслуживание объектов.';
+
+    upsertContentBlock($conn, 'solutions_page_title', 'Заголовок страницы «Готовое решение под ключ»', $pageHeading);
+    upsertContentBlock($conn, 'solutions_page_subtitle', 'Подзаголовок страницы «Готовое решение под ключ»', $pageSubheading);
+    clearSolutionsCache();
+
+    logAdminAction($conn, 'solutions_header_edit', 'Обновлены заголовок и подзаголовок страницы «Готовые решения»');
+    redirectWithNotification('solutions.php', 'Заголовок и описание страницы обновлены', 'success');
+}
+
+// Заполнение базовыми карточками решений в один клик (если список был очищен)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['seed_default_solutions'])) {
+    requireValidCsrf('solutions.php');
+    $existingRows = getSolutionsAdminList($conn);
+    if (empty($existingRows)) {
+        $added = seedDefaultTurnkeySolutions($conn);
+        logAdminAction($conn, 'solutions_seed', "Загружены базовые карточки готовых решений ({$added} шт.)");
+        redirectWithNotification('solutions.php', "Базовые карточки решений добавлены ({$added} шт.)", 'success');
+    }
+    redirectWithNotification('solutions.php', 'Карточки решений уже присутствуют в списке', 'info');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'add' || $action === 'edit')) {
     requireValidCsrf('solutions.php');
 
@@ -33,14 +59,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'add' || $action === '
     }
 
     $data = [
-        'badge_code'     => safeSubstr(cleanInput($_POST['badge_code'] ?? 'А'), 0, 8) ?: 'А',
+        'badge_code'     => '',
         'title'          => $title,
         'icon_key'       => $iconKey,
-        'equipment_note' => safeSubstr(cleanInput($_POST['equipment_note'] ?? ''), 0, 255),
-        'install_note'   => safeSubstr(cleanInput($_POST['install_note'] ?? ''), 0, 255),
-        'service_note'   => safeSubstr(cleanInput($_POST['service_note'] ?? ''), 0, 255),
-        'price_label'    => safeSubstr(cleanInput($_POST['price_label'] ?? ''), 0, 120),
-        'price_note'     => safeSubstr(cleanInput($_POST['price_note'] ?? ''), 0, 255),
+        'equipment_note' => safeSubstr(cleanText($_POST['equipment_note'] ?? ''), 0, 255),
+        'install_note'   => safeSubstr(cleanText($_POST['install_note'] ?? ''), 0, 255),
+        'service_note'   => safeSubstr(cleanText($_POST['service_note'] ?? ''), 0, 255),
+        'price_label'    => '',
+        'price_note'     => '',
         'is_featured'    => isset($_POST['is_featured']) ? 1 : 0,
         'sort_order'     => (int)($_POST['sort_order'] ?? 10),
         'is_active'      => isset($_POST['is_active']) ? 1 : 0,
@@ -79,6 +105,14 @@ if ($action === 'edit' && $id > 0) {
     }
 }
 
+$pageTitleBlock = ($action === 'list') ? getContentBlock($conn, 'solutions_page_title') : null;
+$pageSubtitleBlock = ($action === 'list') ? getContentBlock($conn, 'solutions_page_subtitle') : null;
+$currentSolutionsHeading = trim((string)($pageTitleBlock['content'] ?? '')) ?: 'ГОТОВОЕ РЕШЕНИЕ ПОД КЛЮЧ';
+$rawSub = trim((string)($pageSubtitleBlock['content'] ?? ''));
+$currentSolutionsSubheading = ($rawSub === '' || $rawSub === 'Комплексные решения: оборудование, установка, обслуживание — фиксированная цена.')
+    ? 'Комплексные решения: оборудование, установка и сервисное обслуживание объектов.'
+    : $rawSub;
+
 require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/menu.php';
 ?>
@@ -107,9 +141,45 @@ require_once __DIR__ . '/includes/menu.php';
             </div>
         </div>
 
-        <div class="card">
+        <div class="card" style="margin-bottom: 22px;">
             <div class="card-header">
-                <h3>Пакетные решения (страница /solutions.php)</h3>
+                <h3>Заголовок и описание страницы «Решения»</h3>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="solutions.php">
+                    <?= csrfField() ?>
+                    <input type="hidden" name="save_solutions_header" value="1">
+                    <div class="form-row">
+                        <div class="form-group col-md-5">
+                            <label for="solutions_page_title">Заголовок страницы</label>
+                            <input type="text" id="solutions_page_title" name="solutions_page_title" class="form-control"
+                                   maxlength="200" value="<?= e($currentSolutionsHeading) ?>" required>
+                        </div>
+                        <div class="form-group col-md-7">
+                            <label for="solutions_page_subtitle">Подзаголовок (поддерживается перенос строки или /n)</label>
+                            <input type="text" id="solutions_page_subtitle" name="solutions_page_subtitle" class="form-control"
+                                   maxlength="600" value="<?= e($currentSolutionsSubheading) ?>">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="fas fa-save"></i> Сохранить заголовок
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+                <h3>Карточки решений по сегментам (страница /solutions.php)</h3>
+                <?php if (empty($solutionsList)): ?>
+                <form method="POST" action="solutions.php" style="margin:0;">
+                    <?= csrfField() ?>
+                    <input type="hidden" name="seed_default_solutions" value="1">
+                    <button type="submit" class="btn btn-sm btn-primary">
+                        <i class="fas fa-magic"></i> Загрузить базовые карточки (4 сегмента)
+                    </button>
+                </form>
+                <?php endif; ?>
             </div>
             <div class="card-body">
                 <div class="table-responsive">
@@ -117,9 +187,8 @@ require_once __DIR__ . '/includes/menu.php';
                         <thead>
                             <tr>
                                 <th>Сорт.</th>
-                                <th>Код</th>
                                 <th>Сегмент / Название</th>
-                                <th>Стоимость</th>
+                                <th>Комплектация (Оборудование · Монтаж · Сервис)</th>
                                 <th>Выделение</th>
                                 <th>Статус</th>
                                 <th>Действия</th>
@@ -128,15 +197,24 @@ require_once __DIR__ . '/includes/menu.php';
                         <tbody>
                             <?php if (empty($solutionsList)): ?>
                             <tr>
-                                <td colspan="7" style="text-align:center;">Карточки решений не добавлены</td>
+                                <td colspan="6" style="text-align:center;padding:24px;">
+                                    Карточки решений пока не добавлены. Нажмите «Загрузить базовые карточки» или «Добавить карточку решения».
+                                </td>
                             </tr>
                             <?php else: ?>
                                 <?php foreach ($solutionsList as $row): ?>
                                 <tr>
                                     <td data-label="Сорт."><?= (int)$row['sort_order'] ?></td>
-                                    <td data-label="Код"><span class="badge badge-secondary"><?= e($row['badge_code']) ?></span></td>
                                     <td data-label="Название"><strong><?= e($row['title']) ?></strong></td>
-                                    <td data-label="Стоимость">от <?= e($row['price_label']) ?></td>
+                                    <td data-label="Комплектация">
+                                        <small class="text-muted">
+                                            <?= e(implode(' · ', array_filter([
+                                                trim((string)($row['equipment_note'] ?? '')) !== '' ? 'Оборуд.: ' . $row['equipment_note'] : '',
+                                                trim((string)($row['install_note'] ?? '')) !== '' ? 'Монтаж: ' . $row['install_note'] : '',
+                                                trim((string)($row['service_note'] ?? '')) !== '' ? 'Сервис: ' . $row['service_note'] : '',
+                                            ])) ?: 'Базовая комплектация') ?>
+                                        </small>
+                                    </td>
                                     <td data-label="Выделение">
                                         <?php if (!empty($row['is_featured'])): ?>
                                             <span class="badge badge-primary">Активная по умолч.</span>
@@ -175,11 +253,6 @@ require_once __DIR__ . '/includes/menu.php';
                 <form method="POST" action="">
                     <?= csrfField() ?>
                     <div class="form-row">
-                        <div class="form-group col-md-2">
-                            <label for="badge_code">Код (А/Б/В/Г)</label>
-                            <input type="text" id="badge_code" name="badge_code" class="form-control" maxlength="8"
-                                   value="<?= e($currentItem['badge_code'] ?? 'А') ?>">
-                        </div>
                         <div class="form-group col-md-6">
                             <label for="title">Название сегмента *</label>
                             <input type="text" id="title" name="title" class="form-control" required maxlength="180"
@@ -194,6 +267,11 @@ require_once __DIR__ . '/includes/menu.php';
                                 </option>
                                 <?php endforeach; ?>
                             </select>
+                        </div>
+                        <div class="form-group col-md-2">
+                            <label for="sort_order">Сортировка</label>
+                            <input type="number" id="sort_order" name="sort_order" class="form-control"
+                                   value="<?= (int)($currentItem['sort_order'] ?? 10) ?>">
                         </div>
                     </div>
 
@@ -212,24 +290,6 @@ require_once __DIR__ . '/includes/menu.php';
                             <label for="service_note">Пункт «Сервис» (пояснение)</label>
                             <input type="text" id="service_note" name="service_note" class="form-control" maxlength="255"
                                    value="<?= e($currentItem['service_note'] ?? '') ?>" placeholder="(гарантия и поддержка)">
-                        </div>
-                    </div>
-
-                    <div class="form-row">
-                        <div class="form-group col-md-4">
-                            <label for="price_label">Стоимость (после «от») *</label>
-                            <input type="text" id="price_label" name="price_label" class="form-control" required maxlength="120"
-                                   value="<?= e($currentItem['price_label'] ?? '') ?>" placeholder="450 000 ₽">
-                        </div>
-                        <div class="form-group col-md-5">
-                            <label for="price_note">Примечание под ценой</label>
-                            <input type="text" id="price_note" name="price_note" class="form-control" maxlength="255"
-                                   value="<?= e($currentItem['price_note'] ?? '') ?>" placeholder="(в зависимости от объекта)">
-                        </div>
-                        <div class="form-group col-md-3">
-                            <label for="sort_order">Порядок сортировки</label>
-                            <input type="number" id="sort_order" name="sort_order" class="form-control"
-                                   value="<?= (int)($currentItem['sort_order'] ?? 10) ?>">
                         </div>
                     </div>
 
@@ -259,5 +319,5 @@ require_once __DIR__ . '/includes/menu.php';
     </div>
 </div>
 
-<script src="assets/js/miniAdminstration.js?version=<?= e($version_code ?? '35') ?>"></script>
+<script src="assets/js/miniAdminstration.js?version=<?= e($version_code ?? '37') ?>"></script>
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

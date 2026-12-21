@@ -400,5 +400,18 @@
         initHomeArticles();
         initHomeTerms();
         initHomeContactsMap();
+
+        try {
+            var params = new URLSearchParams(window.location.search);
+            if (params.get('request') === '1') {
+                var nameField = document.getElementById('home_contacts_name');
+                if (nameField) {
+                    nameField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    nameField.focus({ preventScroll: true });
+                }
+            }
+        } catch (e) {
+            // Игнорируем некорректные query-параметры
+        }
     });
 })();

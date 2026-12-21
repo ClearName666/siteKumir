@@ -20,6 +20,7 @@ $hdrShowContacts = ((int)getSetting($conn, 'contacts_section_view', 1) === 1);
 $filteredMenuItems = [];
 foreach ($allMenuItems as $mRow) {
     $u = trim((string)($mRow['url'] ?? ''));
+    $t = trim((string)($mRow['title'] ?? ''));
     if (!$hdrShowAdv && str_contains($u, '#sec-advantages')) {
         continue;
     }
@@ -34,6 +35,12 @@ foreach ($allMenuItems as $mRow) {
     }
     if (!$hdrShowContacts && str_contains($u, '#sec-contacts')) {
         $mRow['url'] = '/contacts.php';
+    }
+    if (str_contains($u, 'faq.php') && in_array($t, ['Вопросы и ответы', 'Вопросы и сотрудничество'], true)) {
+        $mRow['title'] = 'Вопрос/ответ';
+    }
+    if (str_contains($u, '#sec-contacts') && $t === 'Контакты и регионы') {
+        $mRow['title'] = 'Контакты';
     }
     $filteredMenuItems[] = $mRow;
 }
@@ -131,7 +138,7 @@ renderGlobalBackgroundLayer($conn);
                 <?php endforeach; ?>
             </nav>
 
-            <!-- Правая часть: Поиск + Оставить заявку + Админка + Бургер -->
+            <!-- Правая часть: Поиск + Личный кабинет + Админка + Бургер -->
             <div class="header-right">
                 <button type="button"
                         class="header-search-btn"
@@ -146,15 +153,15 @@ renderGlobalBackgroundLayer($conn);
                     </svg>
                 </button>
 
-                <a href="/contacts.php?request=1#contact-request"
-                   class="btn-header-cta"
-                   id="openRequestModalBtn"
-                   aria-haspopup="dialog"
-                   aria-controls="headerRequestModal">
-                    <span>Оставить заявку</span>
-                    <svg class="btn-header-cta__arrow" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                        <path d="M3.2 8H12.8M12.8 8L8.8 4M12.8 8L8.8 12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+                <a href="https://v4.ntckumir.ru/"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="btn-header-cta">
+                    <svg class="btn-header-cta__icon" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                        <circle cx="9" cy="5.8" r="3" stroke="currentColor" stroke-width="1.7"/>
+                        <path d="M3.5 15c0-2.6 2.5-4.4 5.5-4.4s5.5 1.8 5.5 4.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
                     </svg>
+                    <span>Личный кабинет</span>
                 </a>
 
                 <?php if ($isAdmin): ?>
@@ -244,12 +251,9 @@ renderGlobalBackgroundLayer($conn);
             </a>
         <?php endif; ?>
 
-        <div class="mobile-actions-grid">
-            <a href="https://v4.ntckumir.ru/" target="_blank" rel="noopener noreferrer" class="mobile-cabinet-btn">
-                Личный кабинет
-            </a>
-            <a href="/contacts.php?request=1#contact-request" class="mobile-cta-btn open-header-request">
-                Оставить заявку →
+        <div class="mobile-actions-grid mobile-actions-grid--single">
+            <a href="https://v4.ntckumir.ru/" target="_blank" rel="noopener noreferrer" class="mobile-cta-btn">
+                Личный кабинет →
             </a>
         </div>
 

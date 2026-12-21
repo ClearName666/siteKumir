@@ -2517,8 +2517,90 @@ function deleteCooperationItem(mysqli $conn, int $id): bool {
     return $ok;
 }
 
+function seedDefaultTurnkeySolutions(mysqli $conn): int {
+    require_once BASE_PATH . '/includes/sections-data.php';
+    if (!function_exists('getDefaultTurnkeySolutions')) {
+        return 0;
+    }
+
+    $inserted = 0;
+    $ins = $conn->prepare(
+        'INSERT INTO turnkey_solutions (badge_code, title, icon_key, equipment_note, install_note, service_note, price_label, price_note, is_featured, sort_order, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    if ($ins) {
+        foreach (getDefaultTurnkeySolutions() as $r) {
+            $badge = (string)($r['badge_code'] ?? '');
+            $title = (string)($r['title'] ?? '');
+            $icon = (string)($r['icon_key'] ?? 'gov');
+            $eq = (string)($r['equipment_note'] ?? '');
+            $inst = (string)($r['install_note'] ?? '');
+            $srv = (string)($r['service_note'] ?? '');
+            $price = (string)($r['price_label'] ?? '');
+            $pNote = (string)($r['price_note'] ?? '');
+            $feat = (int)($r['is_featured'] ?? 0);
+            $sort = (int)($r['sort_order'] ?? 10);
+            $act = (int)($r['is_active'] ?? 1);
+            $ins->bind_param('ssssssssiii', $badge, $title, $icon, $eq, $inst, $srv, $price, $pNote, $feat, $sort, $act);
+            if ($ins->execute()) {
+                $inserted++;
+            }
+        }
+        $ins->close();
+    }
+
+    if ($inserted > 0) {
+        updateOrInsertSetting($conn, 'solutions_v3_seeded', '1');
+        clearSolutionsCache();
+    }
+
+    return $inserted;
+}
+
+if (!function_exists('upsertContentBlock')) {
+    function upsertContentBlock(mysqli $conn, string $blockKey, string $title, string $content): bool {
+        global $cache;
+        $sel = $conn->prepare('SELECT id FROM content_blocks WHERE block_key = ? LIMIT 1');
+        if (!$sel) {
+            return false;
+        }
+        $sel->bind_param('s', $blockKey);
+        $sel->execute();
+        $res = $sel->get_result();
+        $row = $res ? $res->fetch_assoc() : null;
+        $sel->close();
+
+        if ($row && isset($row['id'])) {
+            $id = (int)$row['id'];
+            $upd = $conn->prepare('UPDATE content_blocks SET content = ?, updated_at = NOW() WHERE id = ?');
+            if (!$upd) {
+                return false;
+            }
+            $upd->bind_param('si', $content, $id);
+            $ok = $upd->execute();
+            $upd->close();
+        } else {
+            $ins = $conn->prepare('INSERT INTO content_blocks (block_key, title, content) VALUES (?, ?, ?)');
+            if (!$ins) {
+                return false;
+            }
+            $ins->bind_param('sss', $blockKey, $title, $content);
+            $ok = $ins->execute();
+            $ins->close();
+        }
+
+        if ($ok && ($cache instanceof Cache)) {
+            $cache->delete('content_blocks_map');
+            $cache->deleteByPrefix('content_block_');
+            $cache->deleteByPrefix('admin_content_blocks_');
+        }
+        return $ok;
+    }
+}
+
 /**
  * Ленивая инициализация схемы v3 ТОЛЬКО при работе в админ-панели (никогда не вызывается на публичных GET-запросах)
+ * Каждый DDL/seed-блок изолирован в собственном try/catch, чтобы strict SQL mode в старых таблицах не прерывал заполнение новых.
  */
 function ensureSectionsV3Schema(mysqli $conn): void {
     static $checked = false;
@@ -2527,8 +2609,10 @@ function ensureSectionsV3Schema(mysqli $conn): void {
     }
     $checked = true;
 
-    try {
-        @$conn->query("CREATE TABLE IF NOT EXISTS glossary_terms (
+    require_once BASE_PATH . '/includes/sections-data.php';
+
+    $ddlStatements = [
+        "CREATE TABLE IF NOT EXISTS glossary_terms (
             id INT AUTO_INCREMENT PRIMARY KEY,
             term VARCHAR(180) NOT NULL,
             definition TEXT NOT NULL,
@@ -2537,11 +2621,10 @@ function ensureSectionsV3Schema(mysqli $conn): void {
             is_active TINYINT(1) NOT NULL DEFAULT 1,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             INDEX idx_terms_active_sort (is_active, sort_order)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-
-        @$conn->query("CREATE TABLE IF NOT EXISTS turnkey_solutions (
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS turnkey_solutions (
             id INT AUTO_INCREMENT PRIMARY KEY,
-            badge_code VARCHAR(8) NOT NULL DEFAULT 'А',
+            badge_code VARCHAR(8) NOT NULL DEFAULT '',
             title VARCHAR(180) NOT NULL,
             icon_key VARCHAR(40) NOT NULL DEFAULT 'gov',
             equipment_note VARCHAR(255) NOT NULL DEFAULT '',
@@ -2554,9 +2637,8 @@ function ensureSectionsV3Schema(mysqli $conn): void {
             is_active TINYINT(1) NOT NULL DEFAULT 1,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             INDEX idx_solutions_active_sort (is_active, sort_order)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-
-        @$conn->query("CREATE TABLE IF NOT EXISTS setup_guides (
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS setup_guides (
             id INT AUTO_INCREMENT PRIMARY KEY,
             title VARCHAR(255) NOT NULL,
             subtitle VARCHAR(500) NOT NULL DEFAULT '',
@@ -2570,30 +2652,45 @@ function ensureSectionsV3Schema(mysqli $conn): void {
             is_active TINYINT(1) NOT NULL DEFAULT 1,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             INDEX idx_guides_active_sort (is_active, sort_order)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ];
 
-        $cols = [
-            ['articles', 'topic', "VARCHAR(100) NOT NULL DEFAULT '' AFTER `author`"],
-            ['products', 'resource_type', "VARCHAR(60) NOT NULL DEFAULT '' AFTER `specifications`"],
-            ['products', 'segments', "VARCHAR(200) NOT NULL DEFAULT '' AFTER `resource_type`"],
-        ];
-        foreach ($cols as [$tbl, $col, $def]) {
-            $chk = @$conn->query("SHOW COLUMNS FROM `{$tbl}` LIKE '{$col}'");
+    foreach ($ddlStatements as $ddlSql) {
+        try {
+            $conn->query($ddlSql);
+        } catch (Throwable $e) {
+            error_log('ensureSectionsV3Schema create table error: ' . $e->getMessage());
+        }
+    }
+
+    $cols = [
+        ['articles', 'topic', "VARCHAR(100) NOT NULL DEFAULT '' AFTER `author`"],
+        ['products', 'resource_type', "VARCHAR(60) NOT NULL DEFAULT '' AFTER `specifications`"],
+        ['products', 'segments', "VARCHAR(200) NOT NULL DEFAULT '' AFTER `resource_type`"],
+    ];
+    foreach ($cols as [$tbl, $col, $def]) {
+        try {
+            $chk = $conn->query("SHOW COLUMNS FROM `{$tbl}` LIKE '{$col}'");
             $has = ($chk && $chk->num_rows > 0);
             if ($chk) {
                 $chk->free();
             }
             if (!$has) {
-                @$conn->query("ALTER TABLE `{$tbl}` ADD COLUMN `{$col}` {$def}");
+                $conn->query("ALTER TABLE `{$tbl}` ADD COLUMN `{$col}` {$def}");
             }
+        } catch (Throwable $e) {
+            error_log("ensureSectionsV3Schema alter {$tbl}.{$col} error: " . $e->getMessage());
         }
+    }
 
-        // Однократное начальное заполнение при первом открытии админки до CLI-миграции
-        $seedMarker = getSetting($conn, 'sections_v3_seeded', '');
-        if ((string)$seedMarker !== '1') {
-            $cntT = @$conn->query('SELECT COUNT(*) AS c FROM glossary_terms');
+    // Независимое первичное заполнение каждой таблицы v3 (если таблица пуста и ещё не помечена собственным маркером)
+    try {
+        if ((string)getSetting($conn, 'terms_v3_seeded', '') !== '1') {
+            $cntT = $conn->query('SELECT COUNT(*) AS c FROM glossary_terms');
             $nT = (int)(($cntT ? $cntT->fetch_assoc() : null)['c'] ?? 0);
-            if ($cntT) $cntT->free();
+            if ($cntT) {
+                $cntT->free();
+            }
             if ($nT === 0 && function_exists('getDefaultGlossaryTerms')) {
                 $ins = $conn->prepare('INSERT INTO glossary_terms (term, definition, icon_key, sort_order, is_active) VALUES (?, ?, ?, ?, ?)');
                 if ($ins) {
@@ -2604,24 +2701,38 @@ function ensureSectionsV3Schema(mysqli $conn): void {
                     $ins->close();
                 }
             }
+            updateOrInsertSetting($conn, 'terms_v3_seeded', '1');
+            clearGlossaryCache();
+        }
+    } catch (Throwable $e) {
+        error_log('ensureSectionsV3Schema seed terms error: ' . $e->getMessage());
+    }
 
-            $cntS = @$conn->query('SELECT COUNT(*) AS c FROM turnkey_solutions');
+    try {
+        if ((string)getSetting($conn, 'solutions_v3_seeded', '') !== '1') {
+            $cntS = $conn->query('SELECT COUNT(*) AS c FROM turnkey_solutions');
             $nS = (int)(($cntS ? $cntS->fetch_assoc() : null)['c'] ?? 0);
-            if ($cntS) $cntS->free();
-            if ($nS === 0 && function_exists('getDefaultTurnkeySolutions')) {
-                $ins = $conn->prepare('INSERT INTO turnkey_solutions (badge_code, title, icon_key, equipment_note, install_note, service_note, price_label, price_note, is_featured, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-                if ($ins) {
-                    foreach (getDefaultTurnkeySolutions() as $r) {
-                        $ins->bind_param('ssssssssiii', $r['badge_code'], $r['title'], $r['icon_key'], $r['equipment_note'], $r['install_note'], $r['service_note'], $r['price_label'], $r['price_note'], $r['is_featured'], $r['sort_order'], $r['is_active']);
-                        $ins->execute();
-                    }
-                    $ins->close();
-                }
+            if ($cntS) {
+                $cntS->free();
             }
+            if ($nS === 0) {
+                seedDefaultTurnkeySolutions($conn);
+            } else {
+                updateOrInsertSetting($conn, 'solutions_v3_seeded', '1');
+                clearSolutionsCache();
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('ensureSectionsV3Schema seed solutions error: ' . $e->getMessage());
+    }
 
-            $cntG = @$conn->query('SELECT COUNT(*) AS c FROM setup_guides');
+    try {
+        if ((string)getSetting($conn, 'guides_v3_seeded', '') !== '1') {
+            $cntG = $conn->query('SELECT COUNT(*) AS c FROM setup_guides');
             $nG = (int)(($cntG ? $cntG->fetch_assoc() : null)['c'] ?? 0);
-            if ($cntG) $cntG->free();
+            if ($cntG) {
+                $cntG->free();
+            }
             if ($nG === 0 && function_exists('getDefaultSetupGuides')) {
                 $ins = $conn->prepare('INSERT INTO setup_guides (title, subtitle, icon_key, video_caption, video_duration, video_url, steps_text, pdf_url, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
                 if ($ins) {
@@ -2632,14 +2743,11 @@ function ensureSectionsV3Schema(mysqli $conn): void {
                     $ins->close();
                 }
             }
-
-            updateOrInsertSetting($conn, 'sections_v3_seeded', '1');
-            clearGlossaryCache();
-            clearSolutionsCache();
+            updateOrInsertSetting($conn, 'guides_v3_seeded', '1');
             clearGuidesCache();
         }
     } catch (Throwable $e) {
-        error_log('ensureSectionsV3Schema error: ' . $e->getMessage());
+        error_log('ensureSectionsV3Schema seed guides error: ' . $e->getMessage());
     }
 }
 
@@ -2657,13 +2765,15 @@ function getGlossaryAdminList(mysqli $conn): array {
     ensureSectionsV3Schema($conn);
     $cacheKey = 'terms_admin_all';
     $cached = $cache->get($cacheKey);
-    if (is_array($cached)) {
+    if (is_array($cached) && !empty($cached)) {
         return $cached;
     }
     $res = $conn->query('SELECT * FROM glossary_terms ORDER BY sort_order ASC, id ASC');
     $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
     if ($res) $res->free();
-    $cache->set($cacheKey, $rows);
+    if (!empty($rows)) {
+        $cache->set($cacheKey, $rows);
+    }
     return $rows;
 }
 
@@ -2737,13 +2847,15 @@ function getSolutionsAdminList(mysqli $conn): array {
     ensureSectionsV3Schema($conn);
     $cacheKey = 'solutions_admin_all';
     $cached = $cache->get($cacheKey);
-    if (is_array($cached)) {
+    if (is_array($cached) && !empty($cached)) {
         return $cached;
     }
     $res = $conn->query('SELECT * FROM turnkey_solutions ORDER BY sort_order ASC, id ASC');
     $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
     if ($res) $res->free();
-    $cache->set($cacheKey, $rows);
+    if (!empty($rows)) {
+        $cache->set($cacheKey, $rows);
+    }
     return $rows;
 }
 
@@ -2860,13 +2972,15 @@ function getGuidesAdminList(mysqli $conn): array {
     ensureSectionsV3Schema($conn);
     $cacheKey = 'guides_admin_all';
     $cached = $cache->get($cacheKey);
-    if (is_array($cached)) {
+    if (is_array($cached) && !empty($cached)) {
         return $cached;
     }
     $res = $conn->query('SELECT * FROM setup_guides ORDER BY sort_order ASC, id ASC');
     $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
     if ($res) $res->free();
-    $cache->set($cacheKey, $rows);
+    if (!empty($rows)) {
+        $cache->set($cacheKey, $rows);
+    }
     return $rows;
 }
 

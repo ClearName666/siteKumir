@@ -50,7 +50,7 @@ if ($stmt) {
         while ($row = $res->fetch_assoc()) {
             $results[] = [
                 'type'    => 'Категория',
-                'title'   => (string)($row['name'] ?? ''),
+                'title'   => decodeHtmlTextEntities((string)($row['name'] ?? '')),
                 'snippet' => truncatePlainText((string)($row['description'] ?? ''), 120),
                 'url'     => '/products.php?category=' . urlencode((string)($row['slug'] ?? '')),
             ];
@@ -79,8 +79,8 @@ if ($stmt) {
         while ($row = $res->fetch_assoc()) {
             $rawDesc = (string)($row['description'] ?: ($row['full_description'] ?? ''));
             $results[] = [
-                'type'    => 'Продукция · ' . (string)($row['category_name'] ?? ''),
-                'title'   => (string)($row['name'] ?? ''),
+                'type'    => 'Продукция · ' . decodeHtmlTextEntities((string)($row['category_name'] ?? '')),
+                'title'   => decodeHtmlTextEntities((string)($row['name'] ?? '')),
                 'snippet' => truncatePlainText($rawDesc, 120),
                 'url'     => '/products.php?product=' . urlencode((string)($row['slug'] ?? '')),
             ];
@@ -109,7 +109,7 @@ if ($stmt) {
             $rawDesc = (string)($row['excerpt'] ?: ($row['content'] ?? ''));
             $results[] = [
                 'type'    => 'Статья',
-                'title'   => (string)($row['title'] ?? ''),
+                'title'   => decodeHtmlTextEntities((string)($row['title'] ?? '')),
                 'snippet' => truncatePlainText($rawDesc, 120),
                 'url'     => '/articles.php?article=' . urlencode((string)($row['slug'] ?? '')),
             ];
@@ -138,7 +138,7 @@ if ($stmt) {
             $rawDesc = (string)($row['excerpt'] ?: ($row['content'] ?? ''));
             $results[] = [
                 'type'    => 'Новость',
-                'title'   => (string)($row['title'] ?? ''),
+                'title'   => decodeHtmlTextEntities((string)($row['title'] ?? '')),
                 'snippet' => truncatePlainText($rawDesc, 120),
                 'url'     => '/news.php?news=' . urlencode((string)($row['slug'] ?? '')),
             ];
@@ -163,13 +163,11 @@ if ($stmt) {
     $res = $stmt->get_result();
     if ($res) {
         while ($row = $res->fetch_assoc()) {
-            $cat = trim((string)($row['category'] ?? ''));
-            $faqUrl = $cat !== '' ? ('/faq.php?category=' . urlencode($cat)) : '/faq.php';
             $results[] = [
-                'type'    => 'Вопросы и ответы',
+                'type'    => 'Вопрос/ответ',
                 'title'   => truncatePlainText((string)($row['question'] ?? ''), 100),
                 'snippet' => truncatePlainText((string)($row['answer'] ?? ''), 120),
-                'url'     => $faqUrl,
+                'url'     => '/faq.php',
             ];
         }
         $res->free();
@@ -184,12 +182,11 @@ foreach (getTurnkeySolutions($conn) as $solRow) {
     if ($solutionsAdded >= 3) {
         break;
     }
-    $solTitle = (string)($solRow['title'] ?? '');
+    $solTitle = decodeHtmlTextEntities((string)($solRow['title'] ?? ''));
     $solSummary = trim(implode(' · ', array_filter([
         'Оборудование ' . trim((string)($solRow['equipment_note'] ?? '')),
         'Монтаж ' . trim((string)($solRow['install_note'] ?? '')),
         'Сервис ' . trim((string)($solRow['service_note'] ?? '')),
-        trim((string)($solRow['price_label'] ?? '')),
     ])));
     if (str_contains(utf8ToLower($solTitle . ' ' . $solSummary), $needleLower)) {
         $solId = (int)($solRow['id'] ?? 0);
@@ -209,7 +206,7 @@ foreach (getSetupGuides($conn) as $gRow) {
     if ($guidesAdded >= 4) {
         break;
     }
-    $gTitle = (string)($gRow['title'] ?? '');
+    $gTitle = decodeHtmlTextEntities((string)($gRow['title'] ?? ''));
     $gSub = (string)($gRow['subtitle'] ?? '');
     $gSteps = (string)($gRow['steps_text'] ?? '');
     if (str_contains(utf8ToLower($gTitle . ' ' . $gSub . ' ' . $gSteps), $needleLower)) {
@@ -231,7 +228,7 @@ foreach (getGlossaryTerms($conn) as $tRow) {
     if ($termsAdded >= 4) {
         break;
     }
-    $tName = (string)($tRow['term'] ?? '');
+    $tName = decodeHtmlTextEntities((string)($tRow['term'] ?? ''));
     $tDef = (string)($tRow['definition'] ?? '');
     if (str_contains(utf8ToLower($tName . ' ' . $tDef), $needleLower)) {
         $tId = (int)($tRow['id'] ?? 0);

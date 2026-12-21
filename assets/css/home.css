@@ -26,7 +26,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    margin-bottom: clamp(18px, 2.2vh, 28px);
+    margin-bottom: clamp(28px, 3.8vh, 46px);
 }
 
 .hero-brand-emblem {
@@ -62,104 +62,10 @@ body.theme-bg-dark .hero-brand-emblem {
 .hero-brand-subtitle {
     font-size: clamp(17px, 1.55vw, 24px);
     font-weight: 500;
-    line-height: 1.42;
+    line-height: 1.44;
     color: var(--site-subheading, #4e5b73);
-    max-width: 620px;
+    max-width: 740px;
     margin: 0 auto;
-}
-
-/* Кнопки главного экрана (осовремененная геометрия макета Главная страница.svg) */
-.hero-actions-row {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(185px, 230px));
-    gap: 16px;
-    justify-content: center;
-    width: 100%;
-    max-width: 980px;
-    margin-bottom: clamp(26px, 3.6vh, 48px);
-}
-
-.hero-btn {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    min-height: 50px;
-    padding: 12px 24px;
-    border-radius: 13px;
-    font-family: inherit;
-    font-size: 16px;
-    font-weight: 600;
-    line-height: 1.2;
-    text-decoration: none;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-        transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-        box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-        background-color 0.25s ease,
-        border-color 0.25s ease,
-        color 0.25s ease;
-}
-
-.hero-btn__chevron {
-    width: 16px;
-    height: 16px;
-    flex-shrink: 0;
-    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.hero-btn:hover .hero-btn__chevron {
-    transform: translateX(4px);
-}
-
-/* Основная залитая кнопка (#031d6e из SVG) */
-.hero-btn--primary {
-    background: linear-gradient(135deg, #0b2b8a 0%, #031d6e 100%);
-    color: #ffffff;
-    border: 1.5px solid rgba(255, 255, 255, 0.14);
-    box-shadow:
-        0 10px 24px rgba(3, 29, 110, 0.28),
-        inset 0 1px 0 rgba(255, 255, 255, 0.22);
-}
-
-.hero-btn--primary:hover {
-    transform: translateY(-2px);
-    background: linear-gradient(135deg, #1238a8 0%, #062584 100%);
-    box-shadow:
-        0 14px 30px rgba(3, 29, 110, 0.38),
-        inset 0 1px 0 rgba(255, 255, 255, 0.28);
-}
-
-/* Контурные стеклянные кнопки из SVG */
-.hero-btn--outline {
-    background: rgba(255, 255, 255, 0.52);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    color: #031d6e;
-    border: 1.5px solid rgba(3, 29, 110, 0.42);
-    box-shadow: 0 6px 18px rgba(11, 34, 78, 0.06);
-}
-
-.hero-btn--outline:hover {
-    transform: translateY(-2px);
-    background: rgba(255, 255, 255, 0.86);
-    border-color: #031d6e;
-    box-shadow: 0 12px 26px rgba(3, 29, 110, 0.14);
-}
-
-body.theme-bg-dark .hero-btn--outline {
-    background: rgba(15, 23, 42, 0.48);
-    color: #f8fafc;
-    border-color: rgba(147, 197, 253, 0.42);
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
-}
-
-body.theme-bg-dark .hero-btn--outline:hover {
-    background: rgba(30, 41, 59, 0.78);
-    border-color: #60a5fa;
-    box-shadow: 0 12px 28px rgba(37, 99, 235, 0.25);
 }
 
 /* Стеклянная панель 4 ключевых компетенций */
@@ -551,23 +457,25 @@ body.theme-bg-dark .eco-grid-dot-soft {
     flex-direction: column;
     padding: clamp(20px, 2.1vw, 30px) clamp(18px, 1.8vw, 26px);
     border-radius: 22px;
-    background: linear-gradient(180deg, rgba(235, 246, 255, 0.78) 0%, rgba(220, 238, 255, 0.62) 100%);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(255, 255, 255, 0.88);
-    box-shadow: 0 16px 40px rgba(11, 34, 78, 0.08);
+    background: linear-gradient(168deg, rgba(10, 34, 78, 0.90) 0%, rgba(14, 46, 102, 0.86) 100%);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(147, 197, 253, 0.36);
+    box-shadow:
+        0 20px 46px rgba(6, 20, 52, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 body.theme-bg-dark .coop-partner-card {
-    background: linear-gradient(180deg, rgba(19, 36, 68, 0.74) 0%, rgba(15, 23, 42, 0.68) 100%);
-    border-color: rgba(255, 255, 255, 0.15);
-    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.36);
+    background: linear-gradient(168deg, rgba(12, 31, 68, 0.92) 0%, rgba(15, 23, 42, 0.88) 100%);
+    border-color: rgba(147, 197, 253, 0.26);
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.44);
 }
 
 .coop-partner-icon {
     width: 52px;
     height: 52px;
-    color: #0d3a75;
+    color: #7dd3fc;
     margin-bottom: 14px;
     display: flex;
     align-items: center;
@@ -575,7 +483,7 @@ body.theme-bg-dark .coop-partner-card {
 }
 
 body.theme-bg-dark .coop-partner-icon {
-    color: #60a5fa;
+    color: #7dd3fc;
 }
 
 .coop-partner-icon svg {
@@ -587,25 +495,25 @@ body.theme-bg-dark .coop-partner-icon {
     font-size: clamp(19px, 1.35vw, 23px);
     font-weight: 700;
     line-height: 1.25;
-    color: var(--site-heading, #071d49);
+    color: #ffffff;
     margin: 0 0 10px 0;
 }
 
 .coop-partner-desc {
     font-size: 14px;
     line-height: 1.48;
-    color: var(--site-subheading, #334155);
+    color: rgba(226, 238, 255, 0.90);
     margin: 0;
 }
 
 .coop-partner-divider {
     border: none;
-    border-top: 1px solid rgba(148, 179, 218, 0.35);
+    border-top: 1px solid rgba(147, 197, 253, 0.26);
     margin: 16px 0;
 }
 
 body.theme-bg-dark .coop-partner-divider {
-    border-top-color: rgba(255, 255, 255, 0.12);
+    border-top-color: rgba(147, 197, 253, 0.20);
 }
 
 .coop-partner-list {
@@ -622,26 +530,26 @@ body.theme-bg-dark .coop-partner-divider {
     align-items: flex-start;
     gap: 10px;
     font-size: 13.8px;
-    line-height: 1.4;
-    color: var(--site-subheading, #1e3a5f);
+    line-height: 1.42;
+    color: #f1f5f9;
 }
 
 body.theme-bg-dark .coop-partner-item {
-    color: #dbeafe;
+    color: #e2e8f0;
 }
 
 .coop-check-badge {
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #2ca3de 0%, #0284c7 100%);
+    background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
     color: #ffffff;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
     margin-top: 1px;
-    box-shadow: 0 4px 10px rgba(2, 132, 199, 0.25);
+    box-shadow: 0 4px 12px rgba(14, 165, 233, 0.36);
 }
 
 .coop-check-badge svg {
@@ -1124,11 +1032,7 @@ body.theme-bg-dark .coop-consent-label a {
     }
 
     .hero-brand-head {
-        margin-bottom: 14px;
-    }
-
-    .hero-actions-row {
-        margin-bottom: 22px;
+        margin-bottom: 24px;
     }
 
     .hero-capabilities-panel {
@@ -1207,10 +1111,6 @@ body.theme-bg-dark .coop-consent-label a {
 }
 
 @media (max-width: 992px) {
-    .hero-actions-row {
-        grid-template-columns: repeat(2, minmax(170px, 240px));
-    }
-
     .hero-capabilities-panel {
         grid-template-columns: repeat(2, 1fr);
         gap: 24px;
@@ -1310,12 +1210,6 @@ body.theme-bg-dark .coop-consent-label a {
 
     .hero-brand-emblem img {
         max-height: clamp(128px, 18vh, 176px);
-    }
-
-    .hero-actions-row {
-        grid-template-columns: 1fr;
-        max-width: 340px;
-        gap: 10px;
     }
 
     .hero-capabilities-panel {

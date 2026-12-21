@@ -57,13 +57,108 @@ if (!defined('SECURITY_HELPERS_LOADED')) {
     }
 
     /**
-     * Безопасное экранирование вывода в HTML и атрибуты
+     * Декодирование типографских и кавычечных HTML-сущностей (&quot;, &#039;, &laquo;, &raquo;, &nbsp; и др.)
+     * без раскрытия угловых скобок (< и >), чтобы исключить двойное экранирование при выводе через e()
+     */
+    function decodeHtmlTextEntities(?string $value): string {
+        $str = (string)$value;
+        if ($str === '' || !str_contains($str, '&')) {
+            return $str;
+        }
+
+        // Снимаем повторное кодирование амперсанда перед безопасными сущностями (&amp;quot; -> &quot;)
+        $str = preg_replace('/&amp;(quot|apos|laquo|raquo|bdquo|ldquo|rdquo|lsquo|rsquo|mdash|ndash|hellip|nbsp|#0*34|#0*39|#x0*22|#x0*27);/iu', '&$1;', $str) ?? $str;
+
+        static $entityMap = [
+            '&quot;'   => '"',
+            '&#34;'    => '"',
+            '&#034;'   => '"',
+            '&#x22;'   => '"',
+            '&#X22;'   => '"',
+            '&apos;'   => "'",
+            '&#39;'    => "'",
+            '&#039;'   => "'",
+            '&#x27;'   => "'",
+            '&#X27;'   => "'",
+            '&laquo;'  => '«',
+            '&raquo;'  => '»',
+            '&bdquo;'  => '„',
+            '&ldquo;'  => '“',
+            '&rdquo;'  => '”',
+            '&lsquo;'  => '‘',
+            '&rsquo;'  => '’',
+            '&mdash;'  => '—',
+            '&ndash;'  => '–',
+            '&hellip;' => '…',
+            '&nbsp;'   => ' ',
+            '&#160;'   => ' ',
+        ];
+
+        return strtr($str, $entityMap);
+    }
+
+    /**
+     * Нормализация маркеров переноса строки (/n, \n, CRLF) в стандартный символ "\n"
+     * Не затрагивает URL-пути (/news.php) и дроби (114/2, об/мин, s/n)
+     */
+    function normalizeLineBreaks(?string $value): string {
+        $str = (string)$value;
+        if ($str === '') {
+            return '';
+        }
+
+        $str = str_replace(["\r\n", "\r"], "\n", $str);
+
+        if (str_contains($str, '\\n')) {
+            $str = preg_replace('/(?<!\\\\)\\\\n(?=\s|$|[А-Яа-яЁёA-Z0-9«"\'(])/u', "\n", $str) ?? $str;
+        }
+
+        if (str_contains($str, '/n')) {
+            $str = preg_replace('/(^|[\s.,!?;:»"\')\]])\/n(?=\s|$|[А-ЯЁ«"\'(])/u', "$1\n", $str) ?? $str;
+        }
+
+        if (str_contains($str, "\n")) {
+            $str = preg_replace('/[ \t]*\n[ \t]*/u', "\n", $str) ?? $str;
+        }
+
+        return $str;
+    }
+
+    /**
+     * Безопасное экранирование вывода в HTML и атрибуты (с защитой от двойного экранирования кавычек)
      */
     function e(mixed $value): string {
         if ($value === null) {
             return '';
         }
-        return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $normalized = decodeHtmlTextEntities((string)$value);
+        return htmlspecialchars($normalized, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    /**
+     * Безопасный вывод многострочного текста с поддержкой Enter, /n и \n -> <br>
+     */
+    function eMultiline(mixed $value): string {
+        if ($value === null) {
+            return '';
+        }
+        $normalized = normalizeLineBreaks(decodeHtmlTextEntities((string)$value));
+        if ($normalized === '') {
+            return '';
+        }
+        return nl2br(htmlspecialchars($normalized, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), false);
+    }
+
+    /**
+     * Разбиение многострочного поля (списки преимуществ, шагов инструкций) с поддержкой Enter, /n и \n
+     */
+    function splitTextLines(?string $value): array {
+        $normalized = normalizeLineBreaks(decodeHtmlTextEntities((string)$value));
+        if ($normalized === '') {
+            return [];
+        }
+        $parts = preg_split('/\R+/u', $normalized) ?: [];
+        return array_values(array_filter(array_map('trim', $parts), static fn(string $line): bool => $line !== ''));
     }
 
     /**
@@ -73,7 +168,7 @@ if (!defined('SECURITY_HELPERS_LOADED')) {
         if ($data === null || is_array($data) || is_object($data)) {
             return '';
         }
-        $str = trim((string)$data);
+        $str = trim(decodeHtmlTextEntities((string)$data));
         // Удаляем нулевые байты и управляющие символы кроме переводов строк и табуляции
         return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $str) ?? '';
     }
@@ -346,7 +441,8 @@ if (!defined('SECURITY_HELPERS_LOADED')) {
      * Безопасная обрезка текста описания (возвращает чистый текст без HTML-сущностей для повторного экранирования через e())
      */
     function truncatePlainText(?string $text, int $length = 160, string $suffix = '...'): string {
-        $clean = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string)$text), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?? '');
+        $raw = normalizeLineBreaks(decodeHtmlTextEntities((string)$text));
+        $clean = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($raw), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?? '');
         if ($clean === '') {
             return '';
         }

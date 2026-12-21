@@ -49,13 +49,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_SERVER['HTTP_X_REQUESTED_WITH'] 
     exit;
 }
 
-$categories = getFAQCategories($conn);
-$selectedCategory = isset($_GET['category']) && $_GET['category'] !== '' ? cleanText($_GET['category']) : null;
-$faqItems = getFAQ($conn, $selectedCategory);
+$faqItems = getFAQ($conn, null);
 
 $siteTitle = (string)getSetting($conn, 'site_title', 'НТЦ КУМИР');
-$pageTitle = 'Вопросы и сотрудничество - ' . $siteTitle;
-$pageDescription = 'Вопросы и ответы по оборудованию, программным решениям и условиям сотрудничества с НТЦ КУМИР.';
+$pageTitle = 'Вопрос/ответ — ' . $siteTitle;
+$pageDescription = 'Ответы на частые вопросы по оборудованию, программным решениям и работе с системами НТЦ КУМИР.';
 $pageKeyword = 'помощь НТЦ КУМИР, поддержка АСКУЭ, настройка модема M32, вопросы по телеметрии, инструкция кумир, как подключить счетчик, технические вопросы ЖКХ, база знаний НТЦ КУМИР, обслуживание подстанций вопросы, FAQ автоматизация';
 
 $defaultSocialImage = (string)getSetting($conn, 'social_default_image', '');
@@ -111,33 +109,16 @@ $footerPath = __DIR__ . '/includes/footer.php';
     <section class="faq-page">
         <div class="container">
             <header class="page-header">
-                <h1 class="page-title">Вопросы и сотрудничество</h1>
-                <p class="page-description">Ответы на частые вопросы по оборудованию, внедрению решений и партнёрству</p>
+                <h1 class="page-title">Вопрос/ответ</h1>
+                <p class="page-description">Ответы на частые вопросы по оборудованию, внедрению решений и технической поддержке</p>
             </header>
-
-            <?php if (!empty($categories)): ?>
-                <section class="categories-section">
-                    <h2 class="categories-title">Категории вопросов</h2>
-                    <div class="categories-grid">
-                        <a href="faq.php" style="margin-top: 5px;" class="category-btn all <?= !$selectedCategory ? 'active' : '' ?>">
-                            Все вопросы
-                        </a>
-                        <?php foreach ($categories as $category): ?>
-                            <a href="faq.php?category=<?= e(urlencode($category)) ?>"
-                               class="category-btn <?= $selectedCategory === $category ? 'active' : '' ?>">
-                                <?= e($category) ?>
-                            </a>
-                        <?php endforeach; ?>
-                    </div>
-                </section>
-            <?php endif; ?>
 
             <section class="faq-section">
                 <?php if (!empty($faqItems)): ?>
                     <?php renderFAQ($faqItems, true); ?>
                 <?php else: ?>
                     <div style="text-align: center; padding: 4rem 1rem;">
-                        <p style="font-size: 1.125rem; color: var(--site-muted, #64748b);">Вопросы в выбранной категории скоро будут добавлены.</p>
+                        <p style="font-size: 1.125rem; color: var(--site-muted, #64748b);">Вопросы и ответы скоро будут добавлены.</p>
                     </div>
                 <?php endif; ?>
             </section>
@@ -159,16 +140,6 @@ $footerPath = __DIR__ . '/includes/footer.php';
                     <div class="form-group">
                         <label class="form-label" for="question_email">Email *</label>
                         <input type="email" id="question_email" name="email" class="form-input" required>
-                    </div>
-
-                    <div class="form-group">
-                        <label class="form-label" for="question_category">Категория вопроса</label>
-                        <select id="question_category" name="category" class="form-input">
-                            <option value="">Выберите категорию</option>
-                            <?php foreach ($categories as $category): ?>
-                                <option value="<?= e($category) ?>"><?= e($category) ?></option>
-                            <?php endforeach; ?>
-                        </select>
                     </div>
 
                     <div class="form-group">

@@ -13,9 +13,9 @@ function getDefaultMenuItems(): array {
         ['id' => 104, 'title' => 'Сотрудничество', 'url' => '/index.php#sec-cooperation', 'parent_id' => 101, 'sort_order' => 30, 'is_active' => 1],
         ['id' => 105, 'title' => 'Статьи на главной', 'url' => '/index.php#sec-articles', 'parent_id' => 101, 'sort_order' => 40, 'is_active' => 1],
         ['id' => 106, 'title' => 'Справочник терминов', 'url' => '/index.php#sec-terms', 'parent_id' => 101, 'sort_order' => 50, 'is_active' => 1],
-        ['id' => 107, 'title' => 'Контакты и регионы', 'url' => '/index.php#sec-contacts', 'parent_id' => 101, 'sort_order' => 60, 'is_active' => 1],
+        ['id' => 107, 'title' => 'Контакты', 'url' => '/index.php#sec-contacts', 'parent_id' => 101, 'sort_order' => 60, 'is_active' => 1],
         ['id' => 108, 'title' => 'Новости компании', 'url' => '/news.php', 'parent_id' => 101, 'sort_order' => 70, 'is_active' => 1],
-        ['id' => 109, 'title' => 'Вопросы и ответы', 'url' => '/faq.php', 'parent_id' => 101, 'sort_order' => 80, 'is_active' => 1],
+        ['id' => 109, 'title' => 'Вопрос/ответ', 'url' => '/faq.php', 'parent_id' => 101, 'sort_order' => 80, 'is_active' => 1],
 
         ['id' => 110, 'title' => 'Решения', 'url' => '/solutions.php', 'parent_id' => 0, 'sort_order' => 20, 'is_active' => 1],
         ['id' => 120, 'title' => 'Каталог', 'url' => '/products.php', 'parent_id' => 0, 'sort_order' => 30, 'is_active' => 1],
@@ -190,56 +190,56 @@ function getDefaultTurnkeySolutions(): array {
     return [
         [
             'id'             => 1,
-            'badge_code'     => 'А',
+            'badge_code'     => '',
             'title'          => 'Бюджетные организации',
             'icon_key'       => 'gov',
             'equipment_note' => '(сертифицированное)',
             'install_note'   => '(по ГОСТ и нормам)',
             'service_note'   => '(гарантия и поддержка)',
-            'price_label'    => '1 500 000 ₽',
-            'price_note'     => '(в зависимости от объекта)',
+            'price_label'    => '',
+            'price_note'     => '',
             'is_featured'    => 0,
             'sort_order'     => 10,
             'is_active'      => 1,
         ],
         [
             'id'             => 2,
-            'badge_code'     => 'Б',
+            'badge_code'     => '',
             'title'          => 'СНТ',
             'icon_key'       => 'snt',
             'equipment_note' => '(оптимальное решение)',
             'install_note'   => '(быстро и аккуратно)',
             'service_note'   => '(удалённая и выездная поддержка)',
-            'price_label'    => '450 000 ₽',
-            'price_note'     => '(в зависимости от количества участков)',
+            'price_label'    => '',
+            'price_note'     => '',
             'is_featured'    => 1,
             'sort_order'     => 20,
             'is_active'      => 1,
         ],
         [
             'id'             => 3,
-            'badge_code'     => 'В',
+            'badge_code'     => '',
             'title'          => 'Крупные предприятия',
             'icon_key'       => 'factory',
             'equipment_note' => '(промышленного класса)',
             'install_note'   => '(в сжатые сроки)',
             'service_note'   => '(выделенная техподдержка)',
-            'price_label'    => '5 000 000 ₽',
-            'price_note'     => '(индивидуальный расчёт)',
+            'price_label'    => '',
+            'price_note'     => '',
             'is_featured'    => 0,
             'sort_order'     => 30,
             'is_active'      => 1,
         ],
         [
             'id'             => 4,
-            'badge_code'     => 'Г',
+            'badge_code'     => '',
             'title'          => 'ЖКХ',
             'icon_key'       => 'utility',
             'equipment_note' => '(надёжное и долговечное)',
             'install_note'   => '(поэтапная реализация)',
             'service_note'   => '(круглосуточная поддержка)',
-            'price_label'    => '800 000 ₽',
-            'price_note'     => '(в зависимости от объекта)',
+            'price_label'    => '',
+            'price_note'     => '',
             'is_featured'    => 0,
             'sort_order'     => 40,
             'is_active'      => 1,
@@ -254,7 +254,7 @@ function getTurnkeySolutions(mysqli $conn): array {
 
     if ($hasCache) {
         $cached = $cache->get($cacheKey);
-        if (is_array($cached)) {
+        if (is_array($cached) && !empty($cached)) {
             return $cached;
         }
     }
@@ -271,7 +271,11 @@ function getTurnkeySolutions(mysqli $conn): array {
         return getDefaultTurnkeySolutions();
     }
 
-    if ($hasCache) {
+    if (empty($rows) && (string)getSetting($conn, 'solutions_v3_seeded', '') !== '1') {
+        return getDefaultTurnkeySolutions();
+    }
+
+    if ($hasCache && !empty($rows)) {
         $cache->set($cacheKey, $rows);
     }
     return $rows;

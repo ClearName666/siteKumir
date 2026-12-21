@@ -60,7 +60,7 @@ $currentUrl = getCurrentUrl(true, false);
 
         <header class="hsec-head">
             <h1 class="hsec-title"><?= e($termsHomeTitle) ?></h1>
-            <p class="hsec-subtitle"><?= e($termsHomeSubtitle) ?></p>
+            <p class="hsec-subtitle"><?= eMultiline($termsHomeSubtitle) ?></p>
         </header>
 
         <div class="hsec-terms-wrap terms-standalone-wrap">
@@ -100,7 +100,7 @@ $currentUrl = getCurrentUrl(true, false);
                         </span>
                         <span class="hsec-term-card__content">
                             <span class="hsec-term-card__title"><?= e($tRow['term'] ?? '') ?></span>
-                            <span class="hsec-term-card__text" id="term-body-<?= $termId ?>"><?= e($tRow['definition'] ?? '') ?></span>
+                            <span class="hsec-term-card__text" id="term-body-<?= $termId ?>"><?= eMultiline($tRow['definition'] ?? '') ?></span>
                         </span>
                         <span class="hsec-term-card__chevron terms-no-print" aria-hidden="true">
                             <svg viewBox="0 0 18 18" fill="none">

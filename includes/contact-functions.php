@@ -121,7 +121,7 @@ function renderOffices(array $offices): void {
         echo '</div>';
 
         echo '<div class="office-content">';
-        echo '<p class="office-address">📍 ' . e($office['address'] ?? '') . '</p>';
+        echo '<p class="office-address">📍 ' . eMultiline($office['address'] ?? '') . '</p>';
 
         if (!empty($office['phone'])) {
             $phoneNumber = preg_replace('/[^0-9+]/', '', (string)$office['phone']) ?? '';
@@ -133,7 +133,7 @@ function renderOffices(array $offices): void {
         }
 
         if (!empty($office['work_hours'])) {
-            echo '<p class="office-hours">🕐 ' . e($office['work_hours']) . '</p>';
+            echo '<p class="office-hours">🕐 ' . eMultiline($office['work_hours']) . '</p>';
         }
         echo '</div>';
         echo '</div>';
@@ -147,6 +147,12 @@ function renderFAQ(array $faqItems, bool $collapsible = true): void {
 
     foreach ($faqItems as $index => $item) {
         $itemId = 'faq-item-' . (int)$index;
+        $rawAnswer = (string)($item['answer'] ?? '');
+        if ($rawAnswer !== '' && strip_tags($rawAnswer) === $rawAnswer) {
+            $formattedAnswer = eMultiline($rawAnswer);
+        } else {
+            $formattedAnswer = preg_replace('/(^|[\s.,!?;:»"])\/n(?=\s|$|[А-ЯЁ«"(])/u', '$1<br>', $rawAnswer) ?? $rawAnswer;
+        }
 
         echo '<div class="faq-item">';
 
@@ -154,23 +160,23 @@ function renderFAQ(array $faqItems, bool $collapsible = true): void {
             echo '<input type="checkbox" id="' . $itemId . '" class="faq-toggle">';
             echo '<label for="' . $itemId . '" class="faq-question">';
             echo '<span class="faq-icon">❓</span>';
-            echo e($item['question'] ?? '');
+            echo '<span>' . eMultiline($item['question'] ?? '') . '</span>';
             echo '<span class="faq-arrow">▼</span>';
             echo '</label>';
 
             echo '<div class="faq-answer">';
             echo '<div class="faq-answer-content">';
-            echo $item['answer'] ?? '';
+            echo $formattedAnswer;
             echo '</div>';
             echo '</div>';
         } else {
             echo '<div class="faq-question-static">';
             echo '<span class="faq-icon">❓</span>';
-            echo '<strong>' . e($item['question'] ?? '') . '</strong>';
+            echo '<strong>' . eMultiline($item['question'] ?? '') . '</strong>';
             echo '</div>';
 
             echo '<div class="faq-answer-static">';
-            echo $item['answer'] ?? '';
+            echo $formattedAnswer;
             echo '</div>';
         }
 

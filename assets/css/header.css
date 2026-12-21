@@ -420,6 +420,7 @@ body.theme-bg-dark .header-search-btn:hover {
     color: #ffffff;
 }
 
+.btn-header-cta__icon,
 .btn-header-cta__arrow {
     width: 16px;
     height: 16px;
@@ -674,6 +675,10 @@ body.theme-bg-dark .mobile-phone-link {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px;
+}
+
+.mobile-actions-grid--single {
+    grid-template-columns: 1fr;
 }
 
 .mobile-cabinet-btn,

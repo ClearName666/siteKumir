@@ -458,8 +458,12 @@ document.addEventListener('DOMContentLoaded', () => {
             closeAllDropdowns();
             closeMobileMenu();
 
-            if (history.replaceState) {
-                history.replaceState(null, '', urlObj.hash);
+            if (typeof window.kumirPushStageHash === 'function' && window.kumirPushStageHash(urlObj.hash, target)) {
+                return;
+            }
+
+            if (history.pushState && window.location.hash !== urlObj.hash) {
+                history.pushState(null, '', urlObj.hash);
             }
 
             if (typeof window.kumirSnapToElement === 'function' && window.kumirSnapToElement(target)) {

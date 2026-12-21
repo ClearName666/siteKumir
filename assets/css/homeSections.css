@@ -527,7 +527,15 @@
     color: #ffffff;
 }
 
-/* ==================== СЕКЦИЯ 6: КОНТАКТЫ ==================== */
+/* ==================== СЕКЦИЯ 6: КОНТАКТЫ (И СТРАНИЦА /contacts.php) ==================== */
+
+.contacts-standalone-main {
+    min-height: calc(100vh - 120px);
+    padding: clamp(104px, 11vh, 132px) 0 clamp(48px, 6vh, 76px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
 
 .hsec-contacts-layout {
     max-width: 1380px;

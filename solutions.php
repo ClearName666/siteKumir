@@ -18,8 +18,12 @@ $solutions = getTurnkeySolutions($conn);
 
 $solutionsTitle = trim((string)(getContentBlock($conn, 'solutions_page_title')['content'] ?? ''))
     ?: 'ГОТОВОЕ РЕШЕНИЕ ПОД КЛЮЧ';
-$solutionsSubtitle = trim((string)(getContentBlock($conn, 'solutions_page_subtitle')['content'] ?? ''))
-    ?: 'Комплексные решения: оборудование, установка, обслуживание — фиксированная цена.';
+$rawSolutionsSubtitle = trim((string)(getContentBlock($conn, 'solutions_page_subtitle')['content'] ?? ''));
+if ($rawSolutionsSubtitle === '' || $rawSolutionsSubtitle === 'Комплексные решения: оборудование, установка, обслуживание — фиксированная цена.') {
+    $solutionsSubtitle = 'Комплексные решения: оборудование, установка и сервисное обслуживание объектов.';
+} else {
+    $solutionsSubtitle = $rawSolutionsSubtitle;
+}
 
 $requestedSolutionId = isset($_GET['solution']) ? (int)$_GET['solution'] : 0;
 $activeIndex = -1;
@@ -86,25 +90,17 @@ $currentUrl = getCurrentUrl(true, false);
     <div class="home-wide-container">
         <header class="solutions-head">
             <h1 class="solutions-title"><?= e($solutionsTitle) ?></h1>
-            <p class="solutions-subtitle"><?= e($solutionsSubtitle) ?></p>
+            <p class="solutions-subtitle"><?= eMultiline($solutionsSubtitle) ?></p>
         </header>
 
         <?php if (!empty($solutions)): ?>
         <div class="solutions-grid" id="solutionsGrid">
             <?php
-            static $defaultBadges = ['А', 'Б', 'В', 'Г', 'Д', 'Е'];
             foreach ($solutions as $idx => $sol):
                 $solId = (int)($sol['id'] ?? ($idx + 1));
                 $isActive = ($idx === $activeIndex);
-                $badgeCode = trim((string)($sol['badge_code'] ?? ''));
-                if ($badgeCode === '') {
-                    $badgeCode = $defaultBadges[$idx % count($defaultBadges)];
-                }
                 $solTitle = (string)($sol['title'] ?? '');
-                $priceLabel = trim((string)($sol['price_label'] ?? ''));
-                $priceHasPrefix = (bool)preg_match('/^(от|по)\s+/iu', $priceLabel);
-                $reqMsg = 'Запрос расчёта готового решения под ключ: «' . $solTitle . '»'
-                    . ($priceLabel !== '' ? (' (' . ($priceHasPrefix ? $priceLabel : 'от ' . $priceLabel) . ')') : '');
+                $reqMsg = 'Запрос расчёта готового решения под ключ: «' . decodeHtmlTextEntities($solTitle) . '»';
             ?>
             <article class="sol-card<?= $isActive ? ' is-featured' : '' ?>"
                      id="solution-card-<?= $solId ?>"
@@ -124,7 +120,6 @@ $currentUrl = getCurrentUrl(true, false);
 
                     <div class="sol-card__badges">
                         <span class="sol-card__active-pill">Активная вкладка</span>
-                        <span class="sol-card__code"><?= e($badgeCode) ?></span>
                     </div>
                 </div>
 
@@ -140,7 +135,7 @@ $currentUrl = getCurrentUrl(true, false);
                         <div class="sol-feature__body">
                             <span class="sol-feature__name">Оборудование</span>
                             <?php if (trim((string)($sol['equipment_note'] ?? '')) !== ''): ?>
-                            <span class="sol-feature__note"><?= e((string)$sol['equipment_note']) ?></span>
+                            <span class="sol-feature__note"><?= eMultiline((string)$sol['equipment_note']) ?></span>
                             <?php endif; ?>
                         </div>
                     </li>
@@ -152,7 +147,7 @@ $currentUrl = getCurrentUrl(true, false);
                         <div class="sol-feature__body">
                             <span class="sol-feature__name">Монтаж</span>
                             <?php if (trim((string)($sol['install_note'] ?? '')) !== ''): ?>
-                            <span class="sol-feature__note"><?= e((string)$sol['install_note']) ?></span>
+                            <span class="sol-feature__note"><?= eMultiline((string)$sol['install_note']) ?></span>
                             <?php endif; ?>
                         </div>
                     </li>
@@ -164,27 +159,13 @@ $currentUrl = getCurrentUrl(true, false);
                         <div class="sol-feature__body">
                             <span class="sol-feature__name">Сервис</span>
                             <?php if (trim((string)($sol['service_note'] ?? '')) !== ''): ?>
-                            <span class="sol-feature__note"><?= e((string)$sol['service_note']) ?></span>
+                            <span class="sol-feature__note"><?= eMultiline((string)$sol['service_note']) ?></span>
                             <?php endif; ?>
                         </div>
                     </li>
                 </ul>
 
                 <div class="sol-card__bottom">
-                    <?php if ($priceLabel !== ''): ?>
-                    <div class="sol-card__price-wrap">
-                        <div class="sol-card__price">
-                            <?php if (!$priceHasPrefix): ?>
-                            <span class="sol-card__price-prefix">от</span>
-                            <?php endif; ?>
-                            <strong class="sol-card__price-val"><?= e($priceLabel) ?></strong>
-                        </div>
-                        <?php if (trim((string)($sol['price_note'] ?? '')) !== ''): ?>
-                        <div class="sol-card__price-note"><?= e((string)$sol['price_note']) ?></div>
-                        <?php endif; ?>
-                    </div>
-                    <?php endif; ?>
-
                     <button type="button"
                             class="sol-card__cta open-header-request"
                             data-request-subject="Готовое решение под ключ"
