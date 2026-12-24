@@ -5,14 +5,14 @@ require_once __DIR__ . '/../config/database.php';
 
 function getNews(mysqli $conn, ?int $limit = null, int $offset = 0): array {
     global $cache;
-    $cacheKey = 'news_list_l' . ($limit ?? 'all') . '_o' . max(0, $offset);
+    $cacheKey = 'news_list_v2_l' . ($limit ?? 'all') . '_o' . max(0, $offset);
 
-    $cached = $cache->get($cacheKey);
+    $cached = $cache->get($cacheKey, 60);
     if (is_array($cached)) {
         return $cached;
     }
 
-    $sql = 'SELECT * FROM news WHERE is_published = 1 ORDER BY published_at DESC';
+    $sql = 'SELECT * FROM news WHERE is_published = 1 AND (published_at IS NULL OR published_at <= NOW()) ORDER BY published_at DESC, id DESC';
     if ($limit !== null) {
         $safeLimit = max(1, $limit);
         $safeOffset = max(0, $offset);
@@ -38,13 +38,13 @@ function getNewsBySlug(mysqli $conn, string $slug): ?array {
         return null;
     }
 
-    $cacheKey = 'news_single_' . md5($slug);
-    $cached = $cache->get($cacheKey);
+    $cacheKey = 'news_single_v2_' . md5($slug);
+    $cached = $cache->get($cacheKey, 60);
     if (is_array($cached)) {
         return $cached;
     }
 
-    $stmt = $conn->prepare('SELECT * FROM news WHERE slug = ? AND is_published = 1 LIMIT 1');
+    $stmt = $conn->prepare('SELECT * FROM news WHERE slug = ? AND is_published = 1 AND (published_at IS NULL OR published_at <= NOW()) LIMIT 1');
     $stmt->bind_param('s', $slug);
     $stmt->execute();
     $res = $stmt->get_result();
@@ -59,14 +59,14 @@ function getNewsBySlug(mysqli $conn, string $slug): ?array {
 
 function getNewsCount(mysqli $conn): int {
     global $cache;
-    $cacheKey = 'news_count_published';
+    $cacheKey = 'news_count_published_v2';
 
-    $cached = $cache->get($cacheKey);
+    $cached = $cache->get($cacheKey, 60);
     if ($cached !== null) {
         return (int)$cached;
     }
 
-    $result = $conn->query('SELECT COUNT(*) AS count FROM news WHERE is_published = 1');
+    $result = $conn->query('SELECT COUNT(*) AS count FROM news WHERE is_published = 1 AND (published_at IS NULL OR published_at <= NOW())');
     $row = $result ? $result->fetch_assoc() : null;
     $count = (int)($row['count'] ?? 0);
 
@@ -77,14 +77,14 @@ function getNewsCount(mysqli $conn): int {
 function getLatestNews(mysqli $conn, int $limit = 3): array {
     global $cache;
     $safeLimit = max(1, $limit);
-    $cacheKey = 'news_latest_' . $safeLimit;
+    $cacheKey = 'news_latest_v2_' . $safeLimit;
 
-    $cached = $cache->get($cacheKey);
+    $cached = $cache->get($cacheKey, 60);
     if (is_array($cached)) {
         return $cached;
     }
 
-    $stmt = $conn->prepare('SELECT * FROM news WHERE is_published = 1 ORDER BY published_at DESC LIMIT ?');
+    $stmt = $conn->prepare('SELECT * FROM news WHERE is_published = 1 AND (published_at IS NULL OR published_at <= NOW()) ORDER BY published_at DESC, id DESC LIMIT ?');
     $stmt->bind_param('i', $safeLimit);
     $stmt->execute();
     $res = $stmt->get_result();
@@ -146,47 +146,6 @@ function renderNewsCards(array $newsItems, int $columns = 3, bool $stacked = tru
         echo '</div>';
         echo '</a>';
         echo '</article>';
-    }
-
-    echo '</div>';
-}
-
-function renderNewsPagination(int $currentPage, int $totalPages, string $baseUrl = 'news.php'): void {
-    if ($totalPages <= 1) {
-        return;
-    }
-
-    $safeBase = e($baseUrl);
-    echo '<div class="pagination">';
-
-    if ($currentPage > 1) {
-        echo '<a href="' . $safeBase . '?page=' . ($currentPage - 1) . '" class="page-link prev">← Назад</a>';
-    }
-
-    $start = max(1, $currentPage - 2);
-    $end = min($totalPages, $currentPage + 2);
-
-    if ($start > 1) {
-        echo '<a href="' . $safeBase . '?page=1" class="page-link">1</a>';
-        if ($start > 2) {
-            echo '<span class="page-dots">...</span>';
-        }
-    }
-
-    for ($i = $start; $i <= $end; $i++) {
-        $activeClass = ($i === $currentPage) ? ' active' : '';
-        echo '<a href="' . $safeBase . '?page=' . $i . '" class="page-link' . $activeClass . '">' . $i . '</a>';
-    }
-
-    if ($end < $totalPages) {
-        if ($end < $totalPages - 1) {
-            echo '<span class="page-dots">...</span>';
-        }
-        echo '<a href="' . $safeBase . '?page=' . $totalPages . '" class="page-link">' . $totalPages . '</a>';
-    }
-
-    if ($currentPage < $totalPages) {
-        echo '<a href="' . $safeBase . '?page=' . ($currentPage + 1) . '" class="page-link next">Вперед →</a>';
     }
 
     echo '</div>';

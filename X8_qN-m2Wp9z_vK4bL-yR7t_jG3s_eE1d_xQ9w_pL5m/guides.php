@@ -18,6 +18,8 @@ $allowedIcons = [
     'shield' => 'Щит (Безопасность и диагностика)',
 ];
 
+handleSectionRestore($conn, 'guides');
+
 $action = (string)($_GET['action'] ?? 'list');
 $id = (int)($_GET['id'] ?? 0);
 
@@ -182,7 +184,14 @@ require_once __DIR__ . '/includes/menu.php';
                         <tbody>
                             <?php if (empty($guidesList)): ?>
                             <tr>
-                                <td colspan="7" style="text-align:center;">Инструкции пока не добавлены</td>
+                                <td colspan="7" style="text-align:center;">Инструкции пока не добавлены
+                                    <form method="post" action="guides.php">
+                                        <?= csrfField() ?>
+                                        <button type="submit" class="btn btn-primary" name="seed_default_guides" value="1">
+                                            Загрузить базовые руководства
+                                        </button>
+                                    </form>
+                                </td>
                             </tr>
                             <?php else: ?>
                                 <?php foreach ($guidesList as $row):

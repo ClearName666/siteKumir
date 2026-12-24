@@ -2,17 +2,11 @@
  * Интерактивная логика страницы «Каталог оборудования» и карточки товара (/products.php):
  * - Кастомный фильтр «Тип оборудования» с иконками (Тепло / Газ / Вода / Электричество / Категории БД)
  * - Фильтр «Сегмент» (СНТ / Бюджетные организации / Предприятия / ЖКХ)
- * - Двухползунковый диапазон «Цена» (активен при включённом price_view)
  * - Пагинация (6 карточек на страницу) и режим «Показать все»
  * - Модальное окно оформления заказа / запроса КП (#kpModal -> product_requests)
  */
 (function () {
     'use strict';
-
-    function formatRub(val) {
-        var n = Math.max(0, Math.round(Number(val) || 0));
-        return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₽';
-    }
 
     /* ==================== 1. ФИЛЬТРЫ И ПАГИНАЦИЯ ВИТРИНЫ КАТАЛОГА ==================== */
     function initCatalogShowcase() {
@@ -40,21 +34,9 @@
         var segContainer = document.getElementById('catalogSegmentChips');
         var segChips = segContainer ? Array.prototype.slice.call(segContainer.querySelectorAll('.csegment-chip')) : [];
 
-        var priceWrap = document.getElementById('catalogPriceFilter');
-        var priceEnabled = priceWrap && priceWrap.getAttribute('data-enabled') === '1';
-        var minBound = priceEnabled ? Number(priceWrap.getAttribute('data-min') || 0) : 0;
-        var maxBound = priceEnabled ? Number(priceWrap.getAttribute('data-max') || 500000) : 500000;
-        var minInput = document.getElementById('catalogPriceMin');
-        var maxInput = document.getElementById('catalogPriceMax');
-        var priceFill = document.getElementById('catalogPriceFill');
-        var minLabel = document.getElementById('catalogPriceMinLabel');
-        var maxLabel = document.getElementById('catalogPriceMaxLabel');
-
         var state = {
             typeVal: typeDropdown ? (typeDropdown.getAttribute('data-selected') || '') : '',
             segments: {},
-            minPrice: minBound,
-            maxPrice: maxBound,
             page: 1,
             pageSize: 6,
             showAll: false
@@ -157,58 +139,6 @@
             });
         });
 
-        // Двухползунковый слайдер цены
-        function updatePriceTrackUI() {
-            if (!priceEnabled || !minInput || !maxInput) {
-                return;
-            }
-            var span = Math.max(1, maxBound - minBound);
-            var leftPct = ((state.minPrice - minBound) / span) * 100;
-            var rightPct = 100 - ((state.maxPrice - minBound) / span) * 100;
-            if (priceFill) {
-                priceFill.style.left = Math.max(0, Math.min(100, leftPct)).toFixed(2) + '%';
-                priceFill.style.right = Math.max(0, Math.min(100, rightPct)).toFixed(2) + '%';
-            }
-            if (minLabel) {
-                var displayMin = state.minPrice === 0 ? 10000 : state.minPrice;
-                minLabel.textContent = 'от ' + formatRub(state.minPrice > 0 ? state.minPrice : (maxBound >= 10000 ? 10000 : 0));
-                if (state.minPrice > 0) {
-                    minLabel.textContent = 'от ' + formatRub(displayMin);
-                }
-            }
-            if (maxLabel) {
-                maxLabel.textContent = 'до ' + formatRub(state.maxPrice);
-            }
-        }
-
-        if (priceEnabled && minInput && maxInput) {
-            minInput.addEventListener('input', function () {
-                var v = Number(minInput.value);
-                if (v > state.maxPrice - 5000) {
-                    v = Math.max(minBound, state.maxPrice - 5000);
-                    minInput.value = String(v);
-                }
-                state.minPrice = v;
-                state.page = 1;
-                updatePriceTrackUI();
-                applyCatalogFilters();
-            });
-
-            maxInput.addEventListener('input', function () {
-                var v = Number(maxInput.value);
-                if (v < state.minPrice + 5000) {
-                    v = Math.min(maxBound, state.minPrice + 5000);
-                    maxInput.value = String(v);
-                }
-                state.maxPrice = v;
-                state.page = 1;
-                updatePriceTrackUI();
-                applyCatalogFilters();
-            });
-
-            updatePriceTrackUI();
-        }
-
         function cardMatchesFilters(card) {
             // 1. Тип ресурса или категория БД
             if (state.typeVal) {
@@ -235,21 +165,6 @@
                     return cardSegs.indexOf(sk) !== -1;
                 });
                 if (!hasAnySeg) {
-                    return false;
-                }
-            }
-
-            // 3. Цена (только если фильтр цен активен)
-            if (priceEnabled) {
-                var rawPrice = card.getAttribute('data-price');
-                var isNarrowed = (state.minPrice > minBound || state.maxPrice < maxBound);
-                if (rawPrice !== null && rawPrice !== '') {
-                    var numP = Number(rawPrice);
-                    if (numP < state.minPrice || numP > state.maxPrice) {
-                        return false;
-                    }
-                } else if (isNarrowed) {
-                    // Товары без указанной цены скрываются только при сужении ценового ползунка
                     return false;
                 }
             }
@@ -343,14 +258,6 @@
                 state.typeVal = '';
             }
 
-            if (priceEnabled && minInput && maxInput) {
-                state.minPrice = minBound;
-                state.maxPrice = maxBound;
-                minInput.value = String(minBound);
-                maxInput.value = String(maxBound);
-                updatePriceTrackUI();
-            }
-
             state.page = 1;
             applyCatalogFilters();
         }
@@ -362,8 +269,7 @@
         if (showAllBtn) {
             showAllBtn.addEventListener('click', function () {
                 var anyFilterActive = Boolean(state.typeVal)
-                    || Object.keys(state.segments).length > 0
-                    || (priceEnabled && (state.minPrice > minBound || state.maxPrice < maxBound));
+                    || Object.keys(state.segments).length > 0;
 
                 // Если все карточки отфильтрованы или включён фильтр и пользователь нажал «Показать все», показываем полный список
                 if (anyFilterActive && !state.showAll) {

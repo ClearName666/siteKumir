@@ -7,6 +7,7 @@ $conn = getDBConnection();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send_feedback') {
     header('Content-Type: application/json; charset=UTF-8');
+    requirePublicFormsEnabled($conn);
 
     // Honeypot от спам-ботов
     if (!empty($_POST['website_url'])) {
@@ -105,6 +106,7 @@ $faviconPath = (string)getSetting($conn, 'favicon_path', '');
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <?php preloadSiteBackground($conn); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title><?= e($pageTitle) ?></title>
 

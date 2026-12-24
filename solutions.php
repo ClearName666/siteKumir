@@ -55,6 +55,7 @@ $currentUrl = getCurrentUrl(true, false);
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <?php preloadSiteBackground($conn); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title><?= e($pageTitle) ?></title>
     <meta name="description" content="<?= e($pageDescription) ?>">
@@ -165,6 +166,7 @@ $currentUrl = getCurrentUrl(true, false);
                     </li>
                 </ul>
 
+                <?php if (publicFormsEnabled($conn)): ?>
                 <div class="sol-card__bottom">
                     <button type="button"
                             class="sol-card__cta open-header-request"
@@ -176,6 +178,7 @@ $currentUrl = getCurrentUrl(true, false);
                         </svg>
                     </button>
                 </div>
+                <?php endif; ?>
             </article>
             <?php endforeach; ?>
         </div>

@@ -4,10 +4,11 @@ require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/config/config.php';
 
 $conn = getDBConnection();
-$showForm = ((int)getSetting($conn, 'form_view', 0) === 1);
+$showForm = publicFormsEnabled($conn);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest') {
     header('Content-Type: application/json; charset=UTF-8');
+    requirePublicFormsEnabled($conn);
 
     if (!empty($_POST['website_url'])) {
         echo json_encode(['status' => 'success', 'message' => 'Вопрос отправлен и появится после модерации!'], JSON_UNESCAPED_UNICODE);
@@ -68,6 +69,7 @@ $footerPath = __DIR__ . '/includes/footer.php';
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <?php preloadSiteBackground($conn); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title><?= e($pageTitle) ?></title>
 

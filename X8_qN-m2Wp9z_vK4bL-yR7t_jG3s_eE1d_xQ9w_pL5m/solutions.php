@@ -33,17 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_solutions_header
     redirectWithNotification('solutions.php', 'Заголовок и описание страницы обновлены', 'success');
 }
 
-// Заполнение базовыми карточками решений в один клик (если список был очищен)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['seed_default_solutions'])) {
-    requireValidCsrf('solutions.php');
-    $existingRows = getSolutionsAdminList($conn);
-    if (empty($existingRows)) {
-        $added = seedDefaultTurnkeySolutions($conn);
-        logAdminAction($conn, 'solutions_seed', "Загружены базовые карточки готовых решений ({$added} шт.)");
-        redirectWithNotification('solutions.php', "Базовые карточки решений добавлены ({$added} шт.)", 'success');
-    }
-    redirectWithNotification('solutions.php', 'Карточки решений уже присутствуют в списке', 'info');
-}
+handleSectionRestore($conn, 'solutions');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'add' || $action === 'edit')) {
     requireValidCsrf('solutions.php');

@@ -14,6 +14,7 @@ $privacy = "https://ntckumir.ru/privacy.php";
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <?php preloadSiteBackground($conn); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Политика конфиденциальности | НТЦ «КУМИР»</title>
     <link rel="canonical" href="<?= e(getCurrentUrl(true, true)) ?>">

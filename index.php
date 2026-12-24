@@ -57,14 +57,7 @@ $coopFormSubtitle = trim((string)($coopFormSubBlock['content'] ?? '')) ?: 'Да�
 
 // Секция 4: Статьи
 $showArticlesSection = ((int)getSetting($conn, 'articles_section_view', 1) === 1);
-$homeArticles = $showArticlesSection ? getHomeArticlesShowcase($conn, 8) : [];
-$homeArticleTopics = [];
-foreach ($homeArticles as $hArt) {
-    $tp = trim((string)($hArt['topic'] ?? ''));
-    if ($tp !== '' && !in_array($tp, $homeArticleTopics, true)) {
-        $homeArticleTopics[] = $tp;
-    }
-}
+$homeArticles = $showArticlesSection ? getArticleCards($conn) : [];
 $artHomeTitle = trim((string)(getContentBlock($conn, 'articles_home_title')['content'] ?? '')) ?: 'СТАТЬИ';
 $artHomeSubtitle = trim((string)(getContentBlock($conn, 'articles_home_subtitle')['content'] ?? '')) ?: 'Полезные материалы, инструкции и экспертные публикации';
 
@@ -93,6 +86,7 @@ $currentUrl = getCurrentUrl(true, true);
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <?php preloadSiteBackground($conn); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title><?= e($pageTitle) ?></title>
 
@@ -494,6 +488,7 @@ $currentUrl = getCurrentUrl(true, true);
                     </ol>
                     <?php endif; ?>
 
+                    <?php if (publicFormsEnabled($conn)): ?>
                     <!-- Нижняя карточка формы сотрудничества -->
                     <div class="coop-form-card">
                         <div class="coop-form-intro">
@@ -581,6 +576,7 @@ $currentUrl = getCurrentUrl(true, true);
                             </div>
                         </form>
                     </div>
+                    <?php endif; ?>
                 </div>
 
                 <?php if ($hasRightCol): ?>
@@ -630,71 +626,7 @@ $currentUrl = getCurrentUrl(true, true);
                 <p class="hsec-subtitle"><?= eMultiline($artHomeSubtitle) ?></p>
             </header>
 
-            <div class="hsec-articles-toolbar">
-                <label class="hsec-search-box" for="homeArticlesSearch">
-                    <svg class="hsec-search-box__icon" viewBox="0 0 22 22" fill="none" aria-hidden="true">
-                        <circle cx="9.8" cy="9.8" r="6.3" stroke="currentColor" stroke-width="1.8"/>
-                        <path d="M14.5 14.5 19 19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-                    </svg>
-                    <input type="search" id="homeArticlesSearch" class="hsec-search-box__input" placeholder="Поиск по статьям..." autocomplete="off" maxlength="100">
-                </label>
-
-                <label class="hsec-topic-box" for="homeArticlesTopic">
-                    <svg class="hsec-topic-box__icon" viewBox="0 0 22 22" fill="none" aria-hidden="true">
-                        <path d="M11 3.5 3.5 7.5 11 11.5l7.5-4L11 3.5Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
-                        <path d="M3.5 11.2 11 15.2l7.5-4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-                        <path d="M3.5 14.8 11 18.8l7.5-4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    <select id="homeArticlesTopic" class="hsec-topic-box__select" aria-label="Фильтр статей по теме">
-                        <option value="">По теме</option>
-                        <?php foreach ($homeArticleTopics as $topicItem): ?>
-                        <option value="<?= e($topicItem) ?>"><?= e($topicItem) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <svg class="hsec-topic-box__chevron" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-                        <path d="m3.5 5.2 3.5 3.6 3.5-3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                </label>
-            </div>
-
-            <div class="hsec-articles-grid" id="homeArticlesGrid">
-                <?php foreach ($homeArticles as $aIdx => $artItem): ?>
-                <article class="hsec-article-card"
-                         data-topic="<?= e($artItem['topic']) ?>"
-                         data-search="<?= e(utf8ToLower($artItem['title'] . ' ' . $artItem['excerpt'] . ' ' . $artItem['topic'])) ?>"
-                         <?= $aIdx >= 4 ? 'hidden' : '' ?>>
-                    <a href="<?= e($artItem['url']) ?>" class="hsec-article-card__media" tabindex="-1" aria-hidden="true">
-                        <img src="<?= e($artItem['image_url']) ?>" alt="" loading="lazy">
-                    </a>
-                    <div class="hsec-article-card__body">
-                        <div class="hsec-article-card__meta">
-                            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                <rect x="2.2" y="3.2" width="11.6" height="10.6" rx="1.8" stroke="currentColor" stroke-width="1.35"/>
-                                <path d="M2.2 6.4h11.6M5.4 1.8v2.4M10.6 1.8v2.4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
-                            </svg>
-                            <span><?= e($artItem['date_label'] !== '' ? $artItem['date_label'] : $artItem['topic']) ?></span>
-                        </div>
-                        <h3 class="hsec-article-card__title">
-                            <a href="<?= e($artItem['url']) ?>"><?= e($artItem['title']) ?></a>
-                        </h3>
-                        <p class="hsec-article-card__excerpt"><?= eMultiline($artItem['excerpt']) ?></p>
-                        <div class="hsec-article-card__actions">
-                            <a href="<?= e($artItem['url']) ?>" class="hsec-article-card__btn">
-                                <span>Читать далее</span>
-                                <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
-                                    <path d="M5.2 3.2 8.8 7l-3.6 3.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-                                </svg>
-                            </a>
-                        </div>
-                    </div>
-                </article>
-                <?php endforeach; ?>
-            </div>
-
-            <div class="hsec-empty-msg" id="homeArticlesEmpty" hidden>
-                <span>По выбранному запросу статьи не найдены.</span>
-                <button type="button" class="hsec-reset-link" id="homeArticlesReset">Показать все публикации</button>
-            </div>
+            <?php renderArticleList($homeArticles); ?>
         </div>
     </section>
     <?php endif; ?>

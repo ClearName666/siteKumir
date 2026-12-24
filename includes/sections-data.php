@@ -271,10 +271,6 @@ function getTurnkeySolutions(mysqli $conn): array {
         return getDefaultTurnkeySolutions();
     }
 
-    if (empty($rows) && (string)getSetting($conn, 'solutions_v3_seeded', '') !== '1') {
-        return getDefaultTurnkeySolutions();
-    }
-
     if ($hasCache && !empty($rows)) {
         $cache->set($cacheKey, $rows);
     }
@@ -439,20 +435,9 @@ function inferArticleTopic(array $article): string {
     return 'Мониторинг';
 }
 
-/**
- * Подготовка статей для секции #sec-articles на главной странице
- */
-function getHomeArticlesShowcase(mysqli $conn, int $limit = 8): array {
-    $articles = [];
-    if (function_exists('getArticles')) {
-        try {
-            $articles = getArticles($conn, $limit, 0);
-        } catch (Throwable $e) {
-            error_log('Home articles fallback: ' . $e->getMessage());
-            $articles = [];
-        }
-    }
+const PUBLICATIONS_PER_PAGE = 4;
 
+function preparePublicationCards(array $articles, bool $isNews = false): array {
     static $fallbackCovers = [
         'assets/images/static/figma/article-cover-1.png',
         'assets/images/static/figma/article-cover-2.png',
@@ -460,51 +445,10 @@ function getHomeArticlesShowcase(mysqli $conn, int $limit = 8): array {
         'assets/images/static/figma/article-cover-4.png',
     ];
 
-    if (empty($articles)) {
-        $articles = [
-            [
-                'title'        => 'Современные подходы к мониторингу инженерных систем',
-                'slug'         => '',
-                'excerpt'      => 'Как интеллектуальные датчики и аналитика помогают повысить надёжность и сократить затраты на обслуживание.',
-                'content'      => '',
-                'image_path'   => $fallbackCovers[0],
-                'topic'        => 'Мониторинг',
-                'published_at' => '2025-08-12 10:00:00',
-            ],
-            [
-                'title'        => 'Аналитика данных в системах КУМИР: от сбора до решений',
-                'slug'         => '',
-                'excerpt'      => 'Как данные с объектов помогают выявлять риски, оптимизировать процессы и принимать обоснованные решения.',
-                'content'      => '',
-                'image_path'   => $fallbackCovers[1],
-                'topic'        => 'Аналитика',
-                'published_at' => '2025-08-05 10:00:00',
-            ],
-            [
-                'title'        => 'Настройка контроллера КУМИР: пошаговая инструкция',
-                'slug'         => '',
-                'excerpt'      => 'Подробное руководство по первичной настройке контроллера и подключению оборудования.',
-                'content'      => '',
-                'image_path'   => $fallbackCovers[2],
-                'topic'        => 'Оборудование',
-                'published_at' => '2025-07-28 10:00:00',
-            ],
-            [
-                'title'        => 'Интеграция оборудования КУМИР в существующую инфраструктуру',
-                'slug'         => '',
-                'excerpt'      => 'Практические рекомендации по подключению и настройке оборудования в комплексных системах мониторинга.',
-                'content'      => '',
-                'image_path'   => $fallbackCovers[3],
-                'topic'        => 'Интеграция',
-                'published_at' => '2025-07-18 10:00:00',
-            ],
-        ];
-    }
-
     $prepared = [];
     foreach ($articles as $idx => $art) {
         $img = sanitizeAssetPath((string)($art['image_path'] ?? ''));
-        if ($img === '') {
+        if ($img === '' || !is_file(__DIR__ . '/../' . $img)) {
             $img = $fallbackCovers[$idx % count($fallbackCovers)];
         }
         $slug = trim((string)($art['slug'] ?? ''));
@@ -517,9 +461,9 @@ function getHomeArticlesShowcase(mysqli $conn, int $limit = 8): array {
             'title'      => (string)($art['title'] ?? ''),
             'excerpt'    => truncatePlainText($excerptSource, 138),
             'date_label' => formatRussianDate($rawDate),
-            'topic'      => inferArticleTopic($art),
+            'topic'      => $isNews ? 'Новости' : inferArticleTopic($art),
             'image_url'  => '/' . ltrim($img, '/'),
-            'url'        => $slug !== '' ? ('/articles.php?article=' . rawurlencode($slug)) : '/articles.php',
+            'url'        => ($isNews ? '/news.php?news=' : '/articles.php?article=') . rawurlencode($slug),
         ];
     }
 
@@ -624,6 +568,9 @@ function getHomeContactsMapPoints(mysqli $conn): array {
         }
 
         $cityKey = utf8ToLower($city);
+        if (isset($pointsByCity[$cityKey])) {
+            $cityKey .= '_' . (int)$off['id'];
+        }
         $pointsByCity[$cityKey] = [
             'city'    => $city,
             'address' => trim((string)($off['address'] ?? '')),
@@ -673,6 +620,16 @@ function getHomeContactsMapPoints(mysqli $conn): array {
         }
     }
 
+    foreach ($pointsByCity as &$point) {
+        $city = $point['city'];
+        $address = $point['kind'] === 'Регион присутствия' ? '' : $point['address'];
+        // Этаж и номер офиса мешают поиску здания. Координаты в старой базе могут указывать на центр города.
+        $address = trim(preg_replace('/[,\s]+(?:цокольный этаж|этаж|офис|\d+[- ]?й? этаж)\b.*$/iu', '', $address) ?? $address);
+        $query = str_contains(utf8ToLower($address), utf8ToLower($city))
+            ? $address : rtrim($city . ', ' . $address, ', ');
+        $point['route'] = 'https://yandex.ru/maps/?text=' . rawurlencode($query);
+    }
+    unset($point);
     return array_values($pointsByCity);
 }
 
@@ -690,7 +647,7 @@ function renderRussiaPresenceMapSvg(): string {
  */
 function getCatalogShowcaseProducts(mysqli $conn): array {
     global $cache;
-    $cacheKey = 'product_catalog_active_all';
+    $cacheKey = 'product_catalog_active_v2';
     $hasCache = (isset($cache) && class_exists('Cache', false) && $cache instanceof Cache);
 
     if ($hasCache) {
@@ -729,6 +686,18 @@ function getCatalogShowcaseProducts(mysqli $conn): array {
     return $normalized;
 }
 
+function catalogProductImage(array $row): string {
+    $image = sanitizeAssetPath((string)($row['image_path'] ?? ''));
+    if ($image !== '' && is_file(__DIR__ . '/../' . $image)) {
+        return $image;
+    }
+    // В старом дампе для М32 указан отсутствующий миниатюрный снимок.
+    if (($row['slug'] ?? '') === 'modem-kumir-m32') {
+        return 'assets/images/uploads/6a794751db9b2_1786333009___-32_1_-800.PNG';
+    }
+    return '';
+}
+
 function normalizeCatalogProductRow(array $row, int $idx = 0): array {
     static $fallbackPhotos = [
         'assets/images/static/figma/catalog-prod-1.png',
@@ -739,7 +708,7 @@ function normalizeCatalogProductRow(array $row, int $idx = 0): array {
         'assets/images/static/figma/catalog-prod-6.png',
     ];
 
-    $img = sanitizeAssetPath((string)($row['image_path'] ?? ''));
+    $img = catalogProductImage($row);
     if ($img === '') {
         $img = $fallbackPhotos[$idx % count($fallbackPhotos)];
     }

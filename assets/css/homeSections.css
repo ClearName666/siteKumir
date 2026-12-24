@@ -114,6 +114,44 @@
 
 /* ==================== СЕКЦИЯ 4: СТАТЬИ ==================== */
 
+.publication-list {
+    max-width: 1336px;
+    margin: 0 auto;
+    padding: clamp(100px, 12vh, 140px) clamp(16px, 2vw, 28px) 56px;
+    min-height: 75vh;
+}
+
+#homeArticlesResults {
+    scroll-margin-top: 100px;
+}
+
+.publication-pages {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: clamp(16px, 2.5vh, 28px);
+}
+
+.publication-pages a {
+    display: grid;
+    place-items: center;
+    min-width: 40px;
+    height: 40px;
+    padding: 0 8px;
+    border-radius: 10px;
+    background: #fff;
+    color: #164c9c;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: var(--shadow-sm);
+}
+
+.publication-pages a:hover,
+.publication-pages [aria-current] {
+    background: #1657c1;
+    color: #fff;
+}
+
 .hsec-articles-toolbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 260px;
@@ -177,6 +215,7 @@
 }
 
 .hsec-articles-grid {
+    overflow-wrap: anywhere;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: clamp(14px, 1.6vw, 22px);
@@ -196,6 +235,14 @@
     border: 1px solid rgba(168, 201, 238, 0.68);
     box-shadow: 0 12px 32px rgba(11, 34, 78, 0.07);
     transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.24s ease;
+}
+
+@media (min-width: 1061px) {
+    .hsec-article-card:only-child {
+        grid-column: 1 / -1;
+        justify-self: center;
+        width: min(100%, 720px);
+    }
 }
 
 .hsec-article-card[hidden] {
@@ -1146,6 +1193,8 @@ body.theme-bg-dark .hsec-topic-box__select option {
     color: #f8fafc;
 }
 
+body.theme-bg-dark .hsec-article-card__meta,
+body.theme-bg-dark .hsec-article-card__meta svg,
 body.theme-bg-dark .hsec-article-card__excerpt,
 body.theme-bg-dark .hsec-term-card__text,
 body.theme-bg-dark .hsec-cinfo-val,

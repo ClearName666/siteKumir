@@ -17,6 +17,7 @@ if (!isset($cache) || !($cache instanceof Cache)) {
 
 require_once BASE_PATH . '/config/config.php';
 require_once BASE_PATH . '/config/database.php';
+require_once BASE_PATH . '/includes/section-seeding.php';
 
 /**
  * Разрешенные таблицы БД для универсальной пагинации и проверки уникальности slug
@@ -675,31 +676,70 @@ function updateOrInsertSetting(mysqli $conn, string $key, mixed $value): bool {
     return $ok;
 }
 
-function updateImageSettings(mysqli $conn, string $imageKey, string $settingKey, string $path): bool {
+const BACKGROUND_MAX_BYTES = 20 * 1024 * 1024;
+
+/** Все поля формы сохраняются вместе. Старые файлы остаются доступны до подтверждения записи. */
+function saveSiteSettings(mysqli $conn, array $values, array $remove, array $newFiles): bool {
     global $cache;
-
-    $oldPath = null;
-    $sel = $conn->prepare('SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1');
-    $sel->bind_param('s', $settingKey);
-    $sel->execute();
-    $res = $sel->get_result();
-    if ($res && ($row = $res->fetch_assoc())) {
-        $oldPath = $row['setting_value'];
-    }
-    $sel->close();
-
-    $success = updateOrInsertSetting($conn, $settingKey, $path);
-
-    if ($success) {
-        if (!empty($oldPath) && $oldPath !== $path) {
-            deleteImageFromServer($oldPath);
+    $obsolete = [];
+    $driver = new mysqli_driver();
+    $previousMode = $driver->report_mode;
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    try {
+        $conn->begin_transaction();
+        foreach ($newFiles as $key => $path) {
+            $obsolete[] = $conn->execute_query(
+                'SELECT setting_value FROM settings WHERE setting_key = ? FOR UPDATE', [$key]
+            )->fetch_column();
+            $values[$key] = $path;
         }
+        if (isset($newFiles['site_bg_image'])) {
+            $values['site_bg_type'] = 'image';
+            $obsolete[] = $conn->query("SELECT image_path FROM images WHERE image_key = 'image_background_all' FOR UPDATE")->fetch_column();
+            $conn->execute_query(
+                "INSERT INTO images (image_key, image_path, alt_text, category)
+                 VALUES ('image_background_all', ?, 'Глобальный фон сайта', 'background')
+                 ON DUPLICATE KEY UPDATE image_path = ?",
+                [$newFiles['site_bg_image'], $newFiles['site_bg_image']]
+            );
+        }
+        $delete = $conn->prepare('DELETE FROM settings WHERE setting_key = ?');
+        foreach ($remove as $key) {
+            $delete->execute([$key]);
+        }
+        $write = $conn->prepare('INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
+                                 ON DUPLICATE KEY UPDATE setting_value = ?');
+        foreach ($values as $key => $value) {
+            $write->execute([$key, (string)$value, (string)$value]);
+        }
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        error_log('Settings save: ' . $e->getMessage());
+        foreach ($newFiles as $path) {
+            deleteImageFromServer($path);
+        }
+        return false;
+    } finally {
+        mysqli_report($previousMode);
+    }
+
+    clearSettingsCache();
+    if ($newFiles) {
+        $cache->delete('all_site_images');
         $cache->delete('images_map_all');
         $cache->deleteByPrefix('image_key_');
-        clearSettingsCache();
     }
-
-    return $success;
+    foreach (array_unique(array_filter($obsolete)) as $path) {
+        $used = $conn->execute_query(
+            'SELECT 1 FROM settings WHERE setting_value = ? UNION ALL SELECT 1 FROM images WHERE image_path = ? LIMIT 1',
+            [$path, $path]
+        );
+        if ($used && !$used->num_rows) {
+            deleteImageFromServer($path);
+        }
+    }
+    return true;
 }
 
 function getAllImagesFromDB(mysqli $conn): array {
@@ -753,50 +793,6 @@ function updateImageInTable(mysqli $conn, int $id, string $newPath): bool {
     }
 
     return $res;
-}
-
-/**
- * Синхронизация глобального фонового изображения между таблицами settings и images
- */
-function syncGlobalBackgroundImage(mysqli $conn, string $newPath): void {
-    global $cache;
-
-    $prevSettingPath = (string)getSetting($conn, 'site_bg_image', '');
-    $prevTablePath = '';
-
-    $stmt = $conn->prepare("SELECT id, image_path FROM images WHERE image_key = 'image_background_all' LIMIT 1");
-    if ($stmt) {
-        $stmt->execute();
-        $res = $stmt->get_result();
-        if ($res && ($row = $res->fetch_assoc())) {
-            $prevTablePath = (string)($row['image_path'] ?? '');
-            $imgId = (int)$row['id'];
-            $upd = $conn->prepare('UPDATE images SET image_path = ? WHERE id = ?');
-            $upd->bind_param('si', $newPath, $imgId);
-            $upd->execute();
-            $upd->close();
-        } else {
-            $ins = $conn->prepare("INSERT INTO images (image_key, image_path, alt_text, category) VALUES ('image_background_all', ?, 'Глобальный фон сайта', 'background')");
-            $ins->bind_param('s', $newPath);
-            $ins->execute();
-            $ins->close();
-        }
-        $stmt->close();
-    }
-
-    updateOrInsertSetting($conn, 'site_bg_image', $newPath);
-
-    if ($prevSettingPath !== '' && $prevSettingPath !== $newPath) {
-        deleteImageFromServer($prevSettingPath);
-    }
-    if ($prevTablePath !== '' && $prevTablePath !== $newPath && $prevTablePath !== $prevSettingPath) {
-        deleteImageFromServer($prevTablePath);
-    }
-
-    $cache->delete('all_site_images');
-    $cache->delete('images_map_all');
-    $cache->deleteByPrefix('image_key_');
-    clearSettingsCache();
 }
 
 function isEmailTaken(mysqli $conn, string $email, int $excludeId): bool {
@@ -2517,44 +2513,23 @@ function deleteCooperationItem(mysqli $conn, int $id): bool {
     return $ok;
 }
 
-function seedDefaultTurnkeySolutions(mysqli $conn): int {
-    require_once BASE_PATH . '/includes/sections-data.php';
-    if (!function_exists('getDefaultTurnkeySolutions')) {
-        return 0;
+function handleSectionRestore(mysqli $conn, string $section): void {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['seed_default_' . $section])) {
+        return;
     }
-
-    $inserted = 0;
-    $ins = $conn->prepare(
-        'INSERT INTO turnkey_solutions (badge_code, title, icon_key, equipment_note, install_note, service_note, price_label, price_note, is_featured, sort_order, is_active)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    );
-    if ($ins) {
-        foreach (getDefaultTurnkeySolutions() as $r) {
-            $badge = (string)($r['badge_code'] ?? '');
-            $title = (string)($r['title'] ?? '');
-            $icon = (string)($r['icon_key'] ?? 'gov');
-            $eq = (string)($r['equipment_note'] ?? '');
-            $inst = (string)($r['install_note'] ?? '');
-            $srv = (string)($r['service_note'] ?? '');
-            $price = (string)($r['price_label'] ?? '');
-            $pNote = (string)($r['price_note'] ?? '');
-            $feat = (int)($r['is_featured'] ?? 0);
-            $sort = (int)($r['sort_order'] ?? 10);
-            $act = (int)($r['is_active'] ?? 1);
-            $ins->bind_param('ssssssssiii', $badge, $title, $icon, $eq, $inst, $srv, $price, $pNote, $feat, $sort, $act);
-            if ($ins->execute()) {
-                $inserted++;
-            }
-        }
-        $ins->close();
+    $target = $section . '.php';
+    requireValidCsrf($target);
+    try {
+        $added = initializeSections($conn, $section);
+    } catch (Throwable $e) {
+        error_log("Section restore {$section}: " . $e->getMessage());
+        redirectWithNotification($target, 'Не удалось восстановить записи. Проверьте таблицы и права доступа к базе данных.', 'error');
     }
-
-    if ($inserted > 0) {
-        updateOrInsertSetting($conn, 'solutions_v3_seeded', '1');
-        clearSolutionsCache();
+    if (!$added) {
+        redirectWithNotification($target, 'В списке уже есть записи. Изменения не внесены.', 'info');
     }
-
-    return $inserted;
+    logAdminAction($conn, $section . '_seed', "Восстановлено записей: {$added}");
+    redirectWithNotification($target, "Восстановлено записей: {$added}", 'success');
 }
 
 if (!function_exists('upsertContentBlock')) {
@@ -2600,7 +2575,7 @@ if (!function_exists('upsertContentBlock')) {
 
 /**
  * Ленивая инициализация схемы v3 ТОЛЬКО при работе в админ-панели (никогда не вызывается на публичных GET-запросах)
- * Каждый DDL/seed-блок изолирован в собственном try/catch, чтобы strict SQL mode в старых таблицах не прерывал заполнение новых.
+ * Первичное заполнение использует ту же проверку, что и миграция CLI.
  */
 function ensureSectionsV3Schema(mysqli $conn): void {
     static $checked = false;
@@ -2608,8 +2583,6 @@ function ensureSectionsV3Schema(mysqli $conn): void {
         return;
     }
     $checked = true;
-
-    require_once BASE_PATH . '/includes/sections-data.php';
 
     $ddlStatements = [
         "CREATE TABLE IF NOT EXISTS glossary_terms (
@@ -2683,71 +2656,10 @@ function ensureSectionsV3Schema(mysqli $conn): void {
         }
     }
 
-    // Независимое первичное заполнение каждой таблицы v3 (если таблица пуста и ещё не помечена собственным маркером)
     try {
-        if ((string)getSetting($conn, 'terms_v3_seeded', '') !== '1') {
-            $cntT = $conn->query('SELECT COUNT(*) AS c FROM glossary_terms');
-            $nT = (int)(($cntT ? $cntT->fetch_assoc() : null)['c'] ?? 0);
-            if ($cntT) {
-                $cntT->free();
-            }
-            if ($nT === 0 && function_exists('getDefaultGlossaryTerms')) {
-                $ins = $conn->prepare('INSERT INTO glossary_terms (term, definition, icon_key, sort_order, is_active) VALUES (?, ?, ?, ?, ?)');
-                if ($ins) {
-                    foreach (getDefaultGlossaryTerms() as $r) {
-                        $ins->bind_param('sssii', $r['term'], $r['definition'], $r['icon_key'], $r['sort_order'], $r['is_active']);
-                        $ins->execute();
-                    }
-                    $ins->close();
-                }
-            }
-            updateOrInsertSetting($conn, 'terms_v3_seeded', '1');
-            clearGlossaryCache();
-        }
+        initializeSections($conn);
     } catch (Throwable $e) {
-        error_log('ensureSectionsV3Schema seed terms error: ' . $e->getMessage());
-    }
-
-    try {
-        if ((string)getSetting($conn, 'solutions_v3_seeded', '') !== '1') {
-            $cntS = $conn->query('SELECT COUNT(*) AS c FROM turnkey_solutions');
-            $nS = (int)(($cntS ? $cntS->fetch_assoc() : null)['c'] ?? 0);
-            if ($cntS) {
-                $cntS->free();
-            }
-            if ($nS === 0) {
-                seedDefaultTurnkeySolutions($conn);
-            } else {
-                updateOrInsertSetting($conn, 'solutions_v3_seeded', '1');
-                clearSolutionsCache();
-            }
-        }
-    } catch (Throwable $e) {
-        error_log('ensureSectionsV3Schema seed solutions error: ' . $e->getMessage());
-    }
-
-    try {
-        if ((string)getSetting($conn, 'guides_v3_seeded', '') !== '1') {
-            $cntG = $conn->query('SELECT COUNT(*) AS c FROM setup_guides');
-            $nG = (int)(($cntG ? $cntG->fetch_assoc() : null)['c'] ?? 0);
-            if ($cntG) {
-                $cntG->free();
-            }
-            if ($nG === 0 && function_exists('getDefaultSetupGuides')) {
-                $ins = $conn->prepare('INSERT INTO setup_guides (title, subtitle, icon_key, video_caption, video_duration, video_url, steps_text, pdf_url, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-                if ($ins) {
-                    foreach (getDefaultSetupGuides() as $r) {
-                        $ins->bind_param('ssssssssii', $r['title'], $r['subtitle'], $r['icon_key'], $r['video_caption'], $r['video_duration'], $r['video_url'], $r['steps_text'], $r['pdf_url'], $r['sort_order'], $r['is_active']);
-                        $ins->execute();
-                    }
-                    $ins->close();
-                }
-            }
-            updateOrInsertSetting($conn, 'guides_v3_seeded', '1');
-            clearGuidesCache();
-        }
-    } catch (Throwable $e) {
-        error_log('ensureSectionsV3Schema seed guides error: ' . $e->getMessage());
+        error_log('Section initialization: ' . $e->getMessage());
     }
 }
 
@@ -2761,20 +2673,13 @@ function clearGlossaryCache(): void {
 }
 
 function getGlossaryAdminList(mysqli $conn): array {
-    global $cache;
     ensureSectionsV3Schema($conn);
-    $cacheKey = 'terms_admin_all';
-    $cached = $cache->get($cacheKey);
-    if (is_array($cached) && !empty($cached)) {
-        return $cached;
-    }
     $res = $conn->query('SELECT * FROM glossary_terms ORDER BY sort_order ASC, id ASC');
-    $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
-    if ($res) $res->free();
-    if (!empty($rows)) {
-        $cache->set($cacheKey, $rows);
+    if (!$res) {
+        error_log('Admin list glossary_terms: ' . $conn->error);
+        redirectWithNotification('index.php', 'Не удалось загрузить список. Проверьте таблицу glossary_terms и права доступа.', 'error');
     }
-    return $rows;
+    return $res->fetch_all(MYSQLI_ASSOC);
 }
 
 function getGlossaryTermById(mysqli $conn, int $id): ?array {
@@ -2843,20 +2748,13 @@ function clearSolutionsCache(): void {
 }
 
 function getSolutionsAdminList(mysqli $conn): array {
-    global $cache;
     ensureSectionsV3Schema($conn);
-    $cacheKey = 'solutions_admin_all';
-    $cached = $cache->get($cacheKey);
-    if (is_array($cached) && !empty($cached)) {
-        return $cached;
-    }
     $res = $conn->query('SELECT * FROM turnkey_solutions ORDER BY sort_order ASC, id ASC');
-    $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
-    if ($res) $res->free();
-    if (!empty($rows)) {
-        $cache->set($cacheKey, $rows);
+    if (!$res) {
+        error_log('Admin list turnkey_solutions: ' . $conn->error);
+        redirectWithNotification('index.php', 'Не удалось загрузить список. Проверьте таблицу turnkey_solutions и права доступа.', 'error');
     }
-    return $rows;
+    return $res->fetch_all(MYSQLI_ASSOC);
 }
 
 function getSolutionById(mysqli $conn, int $id): ?array {
@@ -2968,20 +2866,13 @@ function clearGuidesCache(): void {
 }
 
 function getGuidesAdminList(mysqli $conn): array {
-    global $cache;
     ensureSectionsV3Schema($conn);
-    $cacheKey = 'guides_admin_all';
-    $cached = $cache->get($cacheKey);
-    if (is_array($cached) && !empty($cached)) {
-        return $cached;
-    }
     $res = $conn->query('SELECT * FROM setup_guides ORDER BY sort_order ASC, id ASC');
-    $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
-    if ($res) $res->free();
-    if (!empty($rows)) {
-        $cache->set($cacheKey, $rows);
+    if (!$res) {
+        error_log('Admin list setup_guides: ' . $conn->error);
+        redirectWithNotification('index.php', 'Не удалось загрузить список. Проверьте таблицу setup_guides и права доступа.', 'error');
     }
-    return $rows;
+    return $res->fetch_all(MYSQLI_ASSOC);
 }
 
 function getGuideById(mysqli $conn, int $id): ?array {

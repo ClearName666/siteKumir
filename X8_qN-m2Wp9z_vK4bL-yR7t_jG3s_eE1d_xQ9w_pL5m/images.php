@@ -11,11 +11,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['image_id'])) {
     requireValidCsrf('images.php');
     $imageId = (int)$_POST['image_id'];
 
-    if (isset($_FILES['new_image']) && $_FILES['new_image']['error'] === UPLOAD_ERR_OK) {
-        $uploadResult = uploadImage($_FILES['new_image']);
+    if (isset($_FILES['new_image'])) {
+        $image = $conn->execute_query('SELECT image_key FROM images WHERE id = ?', [$imageId]);
+        $imageKey = $image ? $image->fetch_column() : false;
+        if (!$imageKey) {
+            redirectWithNotification('images.php', 'Изображение не найдено', 'error');
+        }
+        $isBackground = $imageKey === 'image_background_all';
+        $uploadResult = uploadImage($_FILES['new_image'], maxSize: $isBackground ? BACKGROUND_MAX_BYTES : 5 * 1024 * 1024);
 
         if ($uploadResult['success']) {
-            updateImageInTable($conn, $imageId, $uploadResult['path']);
+            $saved = $isBackground
+                ? saveSiteSettings($conn, [], [], ['site_bg_image' => $uploadResult['path']])
+                : updateImageInTable($conn, $imageId, $uploadResult['path']);
+            if (!$saved) {
+                redirectWithNotification('images.php', 'Не удалось обновить изображение', 'error');
+            }
             logAdminAction($conn, 'image_update', "Обновлено изображение ID: {$imageId}");
             redirectWithNotification('images.php', 'Изображение обновлено', 'success');
         } else {
@@ -72,7 +83,7 @@ require_once __DIR__ . '/includes/menu.php';
                                 <div class="custom-file-upload">
                                     <label class="btn btn-sm btn-outline-primary btn-block">
                                         <i class="fas fa-upload"></i> Заменить
-                                        <input type="file" name="new_image" onchange="this.form.submit()" style="display:none;" accept="image/*">
+                                        <input type="file" name="new_image" data-submit-image style="display:none;" accept="image/*">
                                     </label>
                                 </div>
                             </form>

@@ -69,7 +69,8 @@ $socialYtUrl = sanitizeMediaOrExternalUrl((string)getSetting($conn, 'social_yout
 $socialMaxUrl = sanitizeMediaOrExternalUrl((string)getSetting($conn, 'social_max_url', 'https://max.ru/u/f9LHodD0cOIOjiPi5KDbFdRV2H_2QaUnyrvGQD5NoGHvd_08qOEdZgorbtM'));
 
 $contactsHomeTitle = trim((string)(getContentBlock($conn, 'contacts_home_title')['content'] ?? '')) ?: 'КОНТАКТЫ';
-$contactsHomeSubtitle = trim((string)(getContentBlock($conn, 'contacts_home_subtitle')['content'] ?? '')) ?: 'Мы всегда на связи. Свяжитесь с нами удобным способом';
+$contactsHomeSubtitle = trim((string)(getContentBlock($conn, 'contacts_home_subtitle')['content'] ?? '')) ?: 'Свяжитесь с нами удобным способом';
+$contactsHomeSubtitle = preg_replace('/^Мы всегда на связи[.!,:\s–—-]*/iu', '', $contactsHomeSubtitle) ?? $contactsHomeSubtitle;
 $contactsFormTitle = trim((string)(getContentBlock($conn, 'contacts_form_title')['content'] ?? '')) ?: 'Напишите нам';
 $contactsFormSubtitle = trim((string)(getContentBlock($conn, 'contacts_form_subtitle')['content'] ?? '')) ?: 'Оставьте свои данные, и мы свяжемся с вами в ближайшее время, чтобы ответить на вопросы и помочь с решением ваших задач.';
 $contactsHeadingTag = $isStandaloneContactsPage ? 'h1' : 'h2';
@@ -80,7 +81,9 @@ $contactsHeadingTag = $isStandaloneContactsPage ? 'h1' : 'h2';
     <div class="home-wide-container">
         <header class="hsec-head">
             <<?= $contactsHeadingTag ?> class="hsec-title"><?= e($contactsHomeTitle) ?></<?= $contactsHeadingTag ?>>
+            <?php if ($contactsHomeSubtitle !== ''): ?>
             <p class="hsec-subtitle"><?= eMultiline($contactsHomeSubtitle) ?></p>
+            <?php endif; ?>
         </header>
 
         <div class="hsec-contacts-layout">
@@ -206,6 +209,7 @@ $contactsHeadingTag = $isStandaloneContactsPage ? 'h1' : 'h2';
                                     class="hsec-ymap-chip js-ru-city-btn"
                                     data-idx="<?= (int)$pIdx ?>"
                                     data-city="<?= e($pt['city']) ?>"
+                                    data-route="<?= e($pt['route']) ?>"
                                     data-address="<?= e($pt['address']) ?>"
                                     data-phone="<?= e($pt['phone']) ?>"
                                     data-email="<?= e($pt['email']) ?>"
@@ -247,7 +251,7 @@ $contactsHeadingTag = $isStandaloneContactsPage ? 'h1' : 'h2';
                             </div>
                             <div class="ru-map-popover__actions">
                                 <a id="ruPopRoute"
-                                   href="https://yandex.ru/maps/?pt=<?= e((string)($initPt['lng'] ?? '104.259150')) ?>,<?= e((string)($initPt['lat'] ?? '52.250085')) ?>&z=16&l=map"
+                                   href="<?= e($initPt['route'] ?? '#') ?>"
                                    target="_blank"
                                    rel="noopener noreferrer"
                                    class="ru-map-popover__route">
@@ -259,6 +263,7 @@ $contactsHeadingTag = $isStandaloneContactsPage ? 'h1' : 'h2';
                 </div>
             </div>
 
+            <?php if (publicFormsEnabled($conn)): ?>
             <!-- Нижняя горизонтальная карточка «Напишите нам» -->
             <div class="hsec-contacts-write" id="contact-request">
                 <div class="hsec-write-intro">
@@ -328,6 +333,7 @@ $contactsHeadingTag = $isStandaloneContactsPage ? 'h1' : 'h2';
                     </div>
                 </form>
             </div>
+            <?php endif; ?>
         </div>
     </div>
 </section>

@@ -17,62 +17,71 @@
 
     /* ==================== 1. СЕКЦИЯ «СТАТЬИ» ==================== */
     function initHomeArticles() {
-        var searchInput = document.getElementById('homeArticlesSearch');
-        var topicSelect = document.getElementById('homeArticlesTopic');
-        var grid = document.getElementById('homeArticlesGrid');
-        var emptyBox = document.getElementById('homeArticlesEmpty');
-        var resetBtn = document.getElementById('homeArticlesReset');
+        const results = document.getElementById('homeArticlesResults');
+        if (!results) return;
+        const form = document.querySelector('.hsec-articles-toolbar');
+        const standalone = !!results.closest('.publication-list');
+        let pending;
+        let timer;
 
-        if (!grid) {
-            return;
-        }
-
-        var cards = Array.prototype.slice.call(grid.querySelectorAll('.hsec-article-card'));
-        var MAX_VISIBLE = 4;
-
-        function applyArticlesFilter() {
-            var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
-            var topic = topicSelect ? topicSelect.value.trim() : '';
-            var shown = 0;
-
-            cards.forEach(function (card) {
-                var cardTopic = (card.getAttribute('data-topic') || '').trim();
-                var cardSearch = (card.getAttribute('data-search') || '').toLowerCase();
-
-                var matchTopic = !topic || cardTopic === topic;
-                var matchQuery = !q || cardSearch.indexOf(q) !== -1;
-
-                if (matchTopic && matchQuery && shown < MAX_VISIBLE) {
-                    card.hidden = false;
-                    shown++;
-                } else {
-                    card.hidden = true;
+        async function load(url, moveFocus = false) {
+            clearTimeout(timer);
+            pending?.abort();
+            pending = new AbortController();
+            const request = pending;
+            results.setAttribute('aria-busy', 'true');
+            try {
+                const response = await fetch(url, { signal: request.signal });
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+                const next = doc.getElementById('homeArticlesResults');
+                if (!next) throw new Error('Нет списка статей');
+                if (request.signal.aborted) return;
+                results.replaceChildren(...next.childNodes);
+                if (standalone) history.replaceState(null, '', url);
+                triggerSnapRecalc();
+                if (moveFocus) {
+                    results.tabIndex = -1;
+                    results.focus({ preventScroll: true });
+                    if (results.getBoundingClientRect().top < 0) results.scrollIntoView();
                 }
-            });
-
-            if (emptyBox) {
-                emptyBox.hidden = shown > 0;
+            } catch (error) {
+                if (!request.signal.aborted) window.location.assign(url);
+            } finally {
+                if (request === pending) results.removeAttribute('aria-busy');
             }
-            triggerSnapRecalc();
         }
 
-        if (searchInput) {
-            searchInput.addEventListener('input', applyArticlesFilter);
-        }
-        if (topicSelect) {
-            topicSelect.addEventListener('change', applyArticlesFilter);
-        }
-        if (resetBtn) {
-            resetBtn.addEventListener('click', function () {
-                if (searchInput) {
-                    searchInput.value = '';
-                }
-                if (topicSelect) {
-                    topicSelect.value = '';
-                }
-                applyArticlesFilter();
+        function search() {
+            const url = new URL(form.action);
+            new FormData(form).forEach((value, key) => {
+                if (value.trim()) url.searchParams.set(key, value.trim());
             });
+            load(url);
         }
+
+        form.elements.q.addEventListener('input', () => {
+            pending?.abort();
+            clearTimeout(timer);
+            timer = setTimeout(search, 220);
+        });
+        form.elements.topic.addEventListener('change', search);
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            search();
+        });
+        results.addEventListener('click', event => {
+            const link = event.target.closest('.publication-pages a, .hsec-reset-link');
+            if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            if (link.classList.contains('hsec-reset-link')) {
+                form.elements.q.value = '';
+                form.elements.topic.value = '';
+            } else if (standalone) {
+                return;
+            }
+            event.preventDefault();
+            load(link.href, true);
+        });
     }
 
     /* ==================== 2. СЕКЦИЯ «СПРАВОЧНИК ТЕРМИНОВ» ==================== */
@@ -210,6 +219,7 @@
                 idx: idx,
                 btn: btn,
                 city: btn.getAttribute('data-city') || '',
+                route: btn.getAttribute('data-route'),
                 address: btn.getAttribute('data-address') || '',
                 phone: btn.getAttribute('data-phone') || '',
                 email: btn.getAttribute('data-email') || '',
@@ -258,11 +268,8 @@
                 emailEl.textContent = pt.email;
                 emailEl.setAttribute('href', pt.email ? 'mailto:' + pt.email : '#');
             }
-            if (routeEl) {
-                routeEl.setAttribute(
-                    'href',
-                    'https://yandex.ru/maps/?pt=' + encodeURIComponent(String(pt.lng) + ',' + String(pt.lat)) + '&z=' + encodeURIComponent(String(pt.zoom)) + '&l=map'
-                );
+            if (routeEl && pt.route) {
+                routeEl.setAttribute('href', pt.route);
             }
             if (show) {
                 popover.hidden = false;
@@ -271,6 +278,8 @@
 
         function showOverview(animate) {
             setChipSelection(overviewBtn);
+            const main = points.find(point => point.isMain) || points[0];
+            if (main) updatePopover(main, animate);
             if (!ymapInstance) {
                 return;
             }

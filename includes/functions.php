@@ -13,9 +13,23 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/article-functions.php';
 require_once __DIR__ . '/faq-functions.php';
 require_once __DIR__ . '/news-functions.php';
+require_once __DIR__ . '/publication-list.php';
 require_once __DIR__ . '/product-functions.php';
 require_once __DIR__ . '/contact-functions.php';
 require_once __DIR__ . '/auth-functions.php';
+
+function publicFormsEnabled(mysqli $conn): bool {
+    return (int)getSetting($conn, 'form_view', 0) === 1;
+}
+
+// Учитываем и отправку со страницы, открытой до отключения форм в админке.
+function requirePublicFormsEnabled(mysqli $conn): void {
+    if (!publicFormsEnabled($conn)) {
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'Приём заявок через сайт временно отключён.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+}
 
 /**
  * Пакетное кэширование системных изображений (1 запрос вместо отдельных запросов на каждый ключ)
@@ -315,6 +329,14 @@ function getGlobalBackgroundConfig(mysqli $conn): array {
     return $cachedConfig;
 }
 
+/** Сообщаем браузеру о фоновом изображении до загрузки стилей страницы. */
+function preloadSiteBackground(mysqli $conn): void {
+    $cfg = getGlobalBackgroundConfig($conn);
+    if ($cfg['type'] === 'image') {
+        echo '<link rel="preload" as="image" fetchpriority="high" href="/' . e($cfg['image_path']) . '">';
+    }
+}
+
 /**
  * Классы для тега <body> с учётом контрастности глобального фона
  */
@@ -342,13 +364,10 @@ function renderGlobalBackgroundLayer(mysqli $conn): void {
     if ($type === 'image' && $cfg['image_path'] !== '') {
         $url = '/' . ltrim($cfg['image_path'], '/');
         $blur = (int)$cfg['image_blur'];
-        $mediaStyle = "background-image: url('" . e($url) . "');";
-        if ($blur > 0) {
-            $mediaStyle .= " filter: blur({$blur}px); transform: scale(1.06) translateZ(0);";
-        }
+        $mediaStyle = $blur > 0 ? ' style="filter:blur(' . $blur . 'px);transform:scale(1.06) translateZ(0)"' : '';
 
         echo '<div class="site-global-bg" aria-hidden="true">';
-        echo '<div class="site-global-bg__media" style="' . $mediaStyle . '"></div>';
+        echo '<img class="site-global-bg__media" src="' . e($url) . '" alt="" fetchpriority="high" decoding="sync"' . $mediaStyle . '>';
 
         $opacity = (int)$cfg['overlay_opacity'];
         if ($opacity > 0) {

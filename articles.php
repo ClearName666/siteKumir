@@ -28,10 +28,16 @@ if ($article) {
     $pageDescription = 'Полезные материалы и новости о современных технологиях учета энергоресурсов';
     $pageKeyword = 'Полезные материалы и новости о современных технологиях учета энергоресурсов';
     $pageImage = (string)getSetting($conn, 'logo_path', '');
-    $articles = getArticles($conn);
+    $cards = getArticleCards($conn);
+    $q = safeSubstr(cleanText($_GET['q'] ?? ''), 0, 100);
+    $topic = safeSubstr(cleanText($_GET['topic'] ?? ''), 0, 100);
+    $items = filterArticleCards($cards, $q, $topic);
+    $totalPages = max(1, (int)ceil(count($items) / PUBLICATIONS_PER_PAGE));
+    $currentPage = min($totalPages, max(1, (int)($_GET['page'] ?? 1)));
 }
 
-$currentUrl = getCurrentUrl(false, true);
+$currentUrl = $article ? getCurrentUrl(false, true)
+    : getBaseUrl(true) . publicationPageUrl('/articles.php', $currentPage, $q, $topic);
 $faviconPath = (string)getSetting($conn, 'favicon_path', '');
 
 $headerPath = __DIR__ . '/includes/header.php';
@@ -41,6 +47,7 @@ $footerPath = __DIR__ . '/includes/footer.php';
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <?php preloadSiteBackground($conn); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title><?= e($pageTitle) ?></title>
 
@@ -79,65 +86,15 @@ $footerPath = __DIR__ . '/includes/footer.php';
     <link rel="stylesheet" href="/assets/css/style.css?version=<?= e($version_code) ?>">
     <link rel="stylesheet" href="/assets/css/responsive.css?version=<?= e($version_code) ?>">
     <link rel="stylesheet" href="/assets/css/header.css?version=<?= e($version_code) ?>">
+    <link rel="stylesheet" href="/assets/css/homeSections.css?version=<?= e($version_code) ?>">
 </head>
 <body class="<?= e(getSiteBodyClass($conn)) ?>">
     <?php include $headerPath; ?>
 
     <?php if ($article): ?>
-        <style>
-        .skeleton-hide { animation: skeletonFadeOut 0.6s ease forwards; }
-        @keyframes skeletonFadeOut { from { opacity: 1; } to { opacity: 0; } }
-        .content-show { animation: contentFadeIn 0.6s ease forwards; }
-        @keyframes contentFadeIn {
-            from { opacity: 0; transform: translateY(10px); filter: blur(4px); }
-            to { opacity: 1; transform: translateY(0); filter: blur(0); }
-        }
-        .skeleton-container {
-            max-width: 900px;
-            margin: 0 auto;
-            border-radius: var(--border-radius-lg);
-            overflow: hidden;
-            box-shadow: var(--shadow-md);
-            background-color: var(--bg-white-transparent);
-            backdrop-filter: blur(10px);
-        }
-        .skeleton-header { padding: 3rem 3rem 2rem; border-bottom: var(--border-light); text-align: center; }
-        .skeleton-body { padding: 2.5rem 3rem 3rem; }
-        .skeleton-item { position: relative; overflow: hidden; background: #e5e7eb; border-radius: 8px; }
-        .skeleton-item::after {
-            content: "";
-            position: absolute;
-            inset: 0;
-            background: linear-gradient(100deg, transparent 20%, rgba(255,255,255,0.6) 50%, transparent 80%);
-            transform: translateX(-100%);
-            animation: shimmer 1.4s infinite;
-        }
-        @keyframes shimmer { 100% { transform: translateX(100%); } }
-        .skeleton-title { height: 36px; width: 60%; margin: 0 auto 20px; }
-        .skeleton-meta { height: 14px; width: 40%; margin: 0 auto; }
-        .skeleton-image { width: 100%; height: 400px; }
-        .skeleton-text { height: 16px; margin-bottom: 12px; }
-        .skeleton-text.short { width: 60%; }
-        .hidden { display: none; }
-        #skeleton { position: absolute; inset: 0; z-index: 2; }
-        </style>
-
         <section class="article-detail">
             <div class="container" style="position: relative;">
-                <div id="skeleton" class="skeleton-container">
-                    <div class="skeleton-header">
-                        <div class="skeleton-item skeleton-title"></div>
-                        <div class="skeleton-item skeleton-meta"></div>
-                    </div>
-                    <div class="skeleton-item skeleton-image"></div>
-                    <div class="skeleton-body">
-                        <div class="skeleton-item skeleton-text"></div>
-                        <div class="skeleton-item skeleton-text"></div>
-                        <div class="skeleton-item skeleton-text short"></div>
-                    </div>
-                </div>
-
-                <article id="realContent" class="article-container hidden">
+                <article id="realContent" class="article-container">
                     <header class="article-header">
                         <h1 class="page-title"><?= e($article['title']) ?></h1>
 
@@ -180,86 +137,22 @@ $footerPath = __DIR__ . '/includes/footer.php';
             </div>
         </section>
 
-        <script>
-            window.addEventListener('load', () => {
-                const skeleton = document.getElementById('skeleton');
-                const content = document.getElementById('realContent');
-                if (!content) return;
-
-                content.classList.remove('hidden');
-                content.style.opacity = '0';
-
-                requestAnimationFrame(() => {
-                    content.classList.add('content-show');
-                });
-
-                if (skeleton) {
-                    setTimeout(() => {
-                        skeleton.classList.add('skeleton-hide');
-                        setTimeout(() => skeleton.remove(), 600);
-                    }, 200);
-                }
-            });
-        </script>
     <?php else: ?>
-        <section class="articles-page">
-            <div class="container">
-                <header class="page-header">
-                    <h1 class="page-title">Статьи</h1>
-                    <p class="page-description">Полезные материалы и новости о современных технологиях учета энергоресурсов</p>
-                </header>
-
-                <?php if (!empty($articles)): ?>
-                    <div class="articles-stack">
-                        <?php foreach ($articles as $index => $item): ?>
-                            <article class="article-card-stack" data-index="<?= (int)$index ?>">
-                                <a href="?article=<?= e(urlencode((string)$item['slug'])) ?>"
-                                   class="article-link-stack"
-                                   aria-label="Читать статью: <?= e($item['title']) ?>">
-
-                                    <?php if (!empty($item['image_path'])): ?>
-                                        <div class="article-image-container" style="background-image: url('<?= e($item['image_path']) ?>');">
-                                            <img src="<?= e($item['image_path']) ?>"
-                                                 alt="<?= e($item['title']) ?>"
-                                                 loading="lazy">
-                                        </div>
-                                    <?php endif; ?>
-
-                                    <div class="article-content-stack">
-                                        <h2 class="article-title-stack"><?= e($item['title']) ?></h2>
-
-                                        <div class="article-excerpt-stack">
-                                            <?= e(truncatePlainText(!empty($item['excerpt']) ? $item['excerpt'] : $item['content'], 200)) ?>
-                                        </div>
-
-                                        <div class="article-meta-stack">
-                                            <div class="meta-info">
-                                                <?php if (!empty($item['author'])): ?>
-                                                    <span class="article-author">👤 <?= e($item['author']) ?></span>
-                                                <?php endif; ?>
-                                                <?php if (!empty($item['published_at'])): ?>
-                                                    <span class="article-date">
-                                                        📅 <?= date('d.m.Y', strtotime((string)$item['published_at'])) ?>
-                                                    </span>
-                                                <?php endif; ?>
-                                            </div>
-                                            <span class="read-more">Читать далее</span>
-                                        </div>
-                                    </div>
-                                </a>
-                            </article>
-                        <?php endforeach; ?>
-                    </div>
-                <?php else: ?>
-                    <div class="no-articles">
-                        <p>Статьи скоро будут добавлены.</p>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </section>
+        <main class="publication-list">
+            <header class="hsec-head">
+                <h1 class="hsec-title">Статьи</h1>
+                <p class="hsec-subtitle"><?= eMultiline(trim((string)(getContentBlock($conn, 'articles_home_subtitle')['content'] ?? '')) ?: 'Полезные материалы, инструкции и экспертные публикации') ?></p>
+            </header>
+            <?php if ($cards): ?>
+                <?php renderArticleList($cards, $currentPage, $q, $topic, $items); ?>
+            <?php else: ?>
+                <p class="hsec-subtitle">Статьи скоро будут добавлены.</p>
+            <?php endif; ?>
+        </main>
     <?php endif; ?>
 
     <?php include $footerPath; ?>
+    <script src="/assets/js/homeSections.js?version=<?= e($version_code) ?>"></script>
     <script src="/assets/js/articles.js?version=<?= e($version_code) ?>"></script>
 </body>
 </html>

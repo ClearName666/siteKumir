@@ -291,6 +291,7 @@ renderGlobalBackgroundLayer($conn);
     </div>
 </div>
 
+<?php if (publicFormsEnabled($conn)): ?>
 <!-- Модальное окно быстрой заявки «Оставить заявку» -->
 <div class="hdr-modal-backdrop" id="headerRequestModal" role="dialog" aria-modal="true" aria-labelledby="hdrRequestTitle" hidden>
     <div class="hdr-modal hdr-modal--request">
@@ -364,3 +365,4 @@ renderGlobalBackgroundLayer($conn);
         </form>
     </div>
 </div>
+<?php endif; ?>

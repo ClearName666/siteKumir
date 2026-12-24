@@ -20,6 +20,8 @@ $allowedIcons = [
     'database' => 'База данных (Хранилище)',
 ];
 
+handleSectionRestore($conn, 'terms');
+
 $action = (string)($_GET['action'] ?? 'list');
 $id = (int)($_GET['id'] ?? 0);
 
@@ -204,7 +206,14 @@ require_once __DIR__ . '/includes/menu.php';
                         <tbody>
                             <?php if (empty($termsList)): ?>
                             <tr>
-                                <td colspan="7" style="text-align:center;">Термины пока не добавлены</td>
+                                <td colspan="7" style="text-align:center;">Термины пока не добавлены
+                                    <form method="post" action="terms.php">
+                                        <?= csrfField() ?>
+                                        <button type="submit" class="btn btn-primary" name="seed_default_terms" value="1">
+                                            Загрузить базовые термины
+                                        </button>
+                                    </form>
+                                </td>
                             </tr>
                             <?php else: ?>
                                 <?php foreach ($termsList as $row): ?>

@@ -4,10 +4,6 @@ require_once __DIR__ . '/config/config.php';
 
 $conn = getDBConnection();
 $views_view = ((int)getSetting($conn, 'views_view', 0) === 1);
-$newsPerPage = 6;
-$currentPage = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
-$offset = ($currentPage - 1) * $newsPerPage;
-
 $newsItem = null;
 $currentViews = 0;
 
@@ -37,6 +33,9 @@ if ($newsItem) {
     $canonicalUrl = $baseNewsUrl . '?news=' . urlencode((string)$newsItem['slug']);
     $robotsDirective = 'index, follow, max-image-preview:large, max-snippet:-1';
 } else {
+    $totalPages = max(1, (int)ceil(getNewsCount($conn) / PUBLICATIONS_PER_PAGE));
+    $currentPage = min($totalPages, max(1, (int)($_GET['page'] ?? 1)));
+    $items = preparePublicationCards(getNews($conn, PUBLICATIONS_PER_PAGE, ($currentPage - 1) * PUBLICATIONS_PER_PAGE), true);
     $pageTitle = 'Новости - ' . $siteTitle;
     $pageDescription = 'Актуальные новости и события компании НТЦ КУМИР';
     $pageKeyword = 'новости НТЦ КУМИР, события, аскуэ, модемы, автоматизация';
@@ -52,12 +51,6 @@ if ($pageDescription === '') {
     $pageDescription = 'Новости компании НТЦ КУМИР — современные решения для учёта энергоресурсов.';
 }
 
-if (!$newsItem) {
-    $newsList = getNews($conn, $newsPerPage, $offset);
-    $totalNews = getNewsCount($conn);
-    $totalPages = (int)ceil($totalNews / $newsPerPage);
-}
-
 $headerPath = __DIR__ . '/includes/header.php';
 $footerPath = __DIR__ . '/includes/footer.php';
 ?>
@@ -65,6 +58,7 @@ $footerPath = __DIR__ . '/includes/footer.php';
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <?php preloadSiteBackground($conn); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title><?= e($pageTitle) ?></title>
 
@@ -116,67 +110,15 @@ $footerPath = __DIR__ . '/includes/footer.php';
     <link rel="stylesheet" href="/assets/css/style.css?version=<?= e($version_code) ?>">
     <link rel="stylesheet" href="/assets/css/responsive.css?version=<?= e($version_code) ?>">
     <link rel="stylesheet" href="/assets/css/header.css?version=<?= e($version_code) ?>">
+    <link rel="stylesheet" href="/assets/css/homeSections.css?version=<?= e($version_code) ?>">
 </head>
 <body class="<?= e(getSiteBodyClass($conn)) ?>">
     <?php include $headerPath; ?>
 
     <?php if ($newsItem): ?>
-        <style>
-        .skeleton-news {
-            max-width: 900px;
-            margin: 0 auto;
-            border-radius: var(--border-radius-lg);
-            overflow: hidden;
-            box-shadow: var(--shadow-md);
-            background-color: var(--bg-white-transparent);
-            backdrop-filter: blur(10px);
-            position: absolute;
-            inset: 0;
-            z-index: 2;
-        }
-        .skeleton-news-header { padding: 3rem 3rem 2rem; border-bottom: var(--border-light); text-align: center; }
-        .skeleton-news-body { padding: 2.5rem 3rem 3rem; }
-        .skeleton-item { position: relative; overflow: hidden; background: #e5e7eb; border-radius: 8px; }
-        .skeleton-item::after {
-            content: "";
-            position: absolute;
-            inset: 0;
-            background: linear-gradient(100deg, transparent 20%, rgba(255,255,255,0.6) 50%, transparent 80%);
-            transform: translateX(-100%);
-            animation: shimmer 1.4s infinite;
-        }
-        @keyframes shimmer { 100% { transform: translateX(100%); } }
-        .skeleton-title { height: 34px; width: 65%; margin: 0 auto 20px; }
-        .skeleton-meta { height: 14px; width: 50%; margin: 0 auto; }
-        .skeleton-image { width: 100%; height: 400px; }
-        .skeleton-text { height: 16px; margin-bottom: 12px; }
-        .skeleton-text.short { width: 60%; }
-        .skeleton-hide { animation: skeletonFadeOut 0.6s ease forwards; }
-        @keyframes skeletonFadeOut { to { opacity: 0; } }
-        .content-show { animation: contentFadeIn 0.6s ease forwards; }
-        @keyframes contentFadeIn {
-            from { opacity: 0; transform: translateY(10px); filter: blur(4px); }
-            to { opacity: 1; transform: translateY(0); filter: blur(0); }
-        }
-        .hidden { display: none; }
-        </style>
-
         <section class="news-detail-page">
             <div class="container" style="position: relative;">
-                <div id="skeleton" class="skeleton-news">
-                    <div class="skeleton-news-header">
-                        <div class="skeleton-item skeleton-title"></div>
-                        <div class="skeleton-item skeleton-meta"></div>
-                    </div>
-                    <div class="skeleton-item skeleton-image"></div>
-                    <div class="skeleton-news-body">
-                        <div class="skeleton-item skeleton-text"></div>
-                        <div class="skeleton-item skeleton-text"></div>
-                        <div class="skeleton-item skeleton-text short"></div>
-                    </div>
-                </div>
-
-                <article id="realContent" class="news-detail-container hidden">
+                <article id="realContent" class="news-detail-container">
                     <header class="news-detail-header">
                         <h1 class="news-detail-title"><?= e($newsItem['title']) ?></h1>
 
@@ -218,98 +160,18 @@ $footerPath = __DIR__ . '/includes/footer.php';
             </div>
         </section>
 
-        <script>
-        window.addEventListener('load', () => {
-            const skeleton = document.getElementById('skeleton');
-            const content = document.getElementById('realContent');
-            if (!content) return;
-
-            content.classList.remove('hidden');
-            content.style.opacity = '0';
-
-            requestAnimationFrame(() => {
-                content.classList.add('content-show');
-            });
-
-            if (skeleton) {
-                setTimeout(() => {
-                    skeleton.classList.add('skeleton-hide');
-                    setTimeout(() => skeleton.remove(), 600);
-                }, 200);
-            }
-        });
-        </script>
     <?php else: ?>
-        <section class="news-page">
-            <div class="container">
-                <header class="news-header">
-                    <h1 class="news-page-title">Новости</h1>
-                    <p class="news-page-description">Следите за последними событиями и обновлениями компании НТЦ КУМИР</p>
-                </header>
-
-                <?php if (!empty($newsList)): ?>
-                    <div class="news-grid" id="newsGrid">
-                        <?php
-                        $now = new DateTimeImmutable();
-                        foreach ($newsList as $index => $item):
-                            $isNew = false;
-                            if (!empty($item['published_at'])) {
-                                try {
-                                    $publishDate = new DateTimeImmutable((string)$item['published_at']);
-                                    $isNew = $now->diff($publishDate)->days < 7;
-                                } catch (Throwable) {
-                                    $isNew = false;
-                                }
-                            }
-                        ?>
-                            <article class="news-card-stack <?= $isNew ? 'new' : '' ?>"
-                                     data-index="<?= (int)$index ?>"
-                                     data-date="<?= e($item['published_at'] ?? '') ?>">
-                                <a href="?news=<?= e(urlencode((string)$item['slug'])) ?>" class="news-link">
-                                    <?php if (!empty($item['image_path'])): ?>
-                                        <div class="news-image-container" style="background-image: url('<?= e($item['image_path']) ?>');">
-                                            <img src="<?= e($item['image_path']) ?>" alt="<?= e($item['title']) ?>" loading="lazy">
-                                        </div>
-                                    <?php endif; ?>
-
-                                    <div class="news-content">
-                                        <?php if (!empty($item['published_at'])): ?>
-                                            <div class="news-date meta-badge">
-                                                <span class="date-icon">📅</span>
-                                                <time datetime="<?= date('Y-m-d', strtotime((string)$item['published_at'])) ?>">
-                                                    <?= date('d.m.Y', strtotime((string)$item['published_at'])) ?>
-                                                </time>
-                                            </div>
-                                        <?php endif; ?>
-
-                                        <h3 class="news-title"><?= e($item['title']) ?></h3>
-
-                                        <?php if (!empty($item['excerpt'])): ?>
-                                            <p class="news-excerpt"><?= e($item['excerpt']) ?></p>
-                                        <?php endif; ?>
-
-                                        <div class="news-meta">
-                                            <?php if (!empty($item['author'])): ?>
-                                                <span class="news-author meta-badge"><?= e($item['author']) ?></span>
-                                            <?php endif; ?>
-                                            <span class="read-more">Подробнее →</span>
-                                        </div>
-                                    </div>
-                                </a>
-                            </article>
-                        <?php endforeach; ?>
-                    </div>
-
-                    <?php if (isset($totalPages) && $totalPages > 1): ?>
-                        <?php renderNewsPagination($currentPage, $totalPages, 'news.php'); ?>
-                    <?php endif; ?>
-                <?php else: ?>
-                    <div class="no-news" style="text-align: center; padding: 4rem 1rem;">
-                        <p style="font-size: 1.125rem; color: #7f8c8d;">Новости скоро будут добавлены.</p>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </section>
+        <main class="publication-list">
+            <header class="hsec-head">
+                <h1 class="hsec-title">Новости</h1>
+                <p class="hsec-subtitle">Следите за последними событиями и обновлениями компании НТЦ КУМИР</p>
+            </header>
+            <?php if ($items): ?>
+                <?php renderPublicationList($items, $currentPage, $totalPages, '/news.php'); ?>
+            <?php else: ?>
+                <p class="hsec-subtitle">Новости скоро будут добавлены.</p>
+            <?php endif; ?>
+        </main>
     <?php endif; ?>
 
     <?php include $footerPath; ?>

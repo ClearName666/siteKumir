@@ -205,6 +205,11 @@
         },
 
         initDropZones() {
+            document.querySelectorAll('[data-submit-image]').forEach(input => {
+                input.addEventListener('change', () => {
+                    if (input.files.length) input.form.requestSubmit();
+                });
+            });
             document.querySelectorAll('.drop-zone').forEach(zone => {
                 const input = zone.querySelector('.drop-zone__input');
                 if (!input) return;
@@ -255,7 +260,10 @@
                     
                     if (e.dataTransfer.files.length) {
                         const file = e.dataTransfer.files[0];
-                        this.handleFileSelect(input, file, zone);
+                        const transfer = new DataTransfer();
+                        transfer.items.add(file);
+                        input.files = transfer.files;
+                        input.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                 });
 
@@ -289,13 +297,7 @@
                 return;
             }
 
-            const dataTransfer = new DataTransfer();
-            dataTransfer.items.add(file);
-            input.files = dataTransfer.files;
-
             this.updateDropZonePreview(zone, file);
-            
-            input.dispatchEvent(new Event('change', { bubbles: true }));
         },
 
         updateDropZonePreview(zone, file) {

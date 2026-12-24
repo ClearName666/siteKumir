@@ -7,11 +7,12 @@ require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/config/config.php';
 
 $conn = getDBConnection();
-$showForm = ((int)getSetting($conn, 'form_view', 0) === 1);
+$showForm = publicFormsEnabled($conn);
 $showPrice = ((int)getSetting($conn, 'price_view', 0) === 1);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest' && isset($_POST['phone'])) {
     header('Content-Type: application/json; charset=UTF-8');
+    requirePublicFormsEnabled($conn);
 
     if (!empty($_POST['website_url'])) {
         echo json_encode(['status' => 'success', 'message' => 'Заявка успешно отправлена! Менеджер свяжется с вами.'], JSON_UNESCAPED_UNICODE);
@@ -93,22 +94,6 @@ $catalogHeading = trim((string)(getContentBlock($conn, 'catalog_page_title')['co
 $catalogSubheading = trim((string)(getContentBlock($conn, 'catalog_page_subtitle')['content'] ?? ''))
     ?: 'Надёжное оборудование для умных решений';
 
-// Диапазон фильтра цены (активен только при включённой настройке price_view и наличии числовых цен)
-$sliderMinBound = 0;
-$sliderMaxBound = 500000;
-$hasAnyNumericPrice = false;
-if ($showPrice) {
-    foreach ($catalogProducts as $cp) {
-        if ($cp['numeric_price'] !== null) {
-            $hasAnyNumericPrice = true;
-            if ((int)$cp['numeric_price'] > $sliderMaxBound) {
-                $sliderMaxBound = (int)(ceil(((float)$cp['numeric_price']) / 50000) * 50000);
-            }
-        }
-    }
-}
-$priceFilterInteractive = ($showPrice && $hasAnyNumericPrice);
-
 // Начальный фильтр типа/категории при переходе по ?category=<slug>
 $initialTypeValue = $categoryData && !$productData ? ('cat:' . (string)$categoryData['slug']) : '';
 $initialTypeLabel = $categoryData && !$productData ? (string)$categoryData['name'] : 'Все типы';
@@ -125,7 +110,7 @@ if ($productData) {
     $rawDescription = $productData['description'] ?: ($productData['full_description'] ?? '');
     $pageDescription = truncateDescription($rawDescription, 160);
     $pageKeyword = strip_tags((string)$productData['name']);
-    $prodImgClean = sanitizeAssetPath((string)($productData['image_path'] ?? ''));
+    $prodImgClean = catalogProductImage($productData);
     $pageImage = $prodImgClean !== '' ? ('/' . $prodImgClean) : ($defaultSocialImage ?: (string)getSetting($conn, 'logo_path', ''));
     $ogType = 'product';
     $canonicalUrl = $baseUrl . '/products.php?product=' . urlencode((string)$productData['slug']);
@@ -173,6 +158,7 @@ function renderCatalogFilterTypeIcon(string $type): string {
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <?php preloadSiteBackground($conn); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title><?= e($pageTitle) ?></title>
     <meta name="description" content="<?= e($pageDescription) ?>">
@@ -218,7 +204,7 @@ function renderCatalogFilterTypeIcon(string $type): string {
 
     <main class="products-page">
         <?php if ($productData):
-            $detailImageClean = sanitizeAssetPath((string)($productData['image_path'] ?? ''));
+            $detailImageClean = $prodImgClean;
         ?>
         <!-- ==================== ДЕТАЛЬНАЯ КАРТОЧКА ТОВАРА ==================== -->
         <div class="container">
@@ -260,9 +246,11 @@ function renderCatalogFilterTypeIcon(string $type): string {
                             <?php endif; ?>
                         </div>
                         <div class="product-availability"><?= !empty($productData['is_available']) ? 'В наличии' : 'Под заказ' ?></div>
+                        <?php if ($showForm): ?>
                         <button type="button" class="request-button open-kp-modal" data-product="<?= e($productData['name']) ?>">
                             <span>Оформить заказ / КП →</span>
                         </button>
+                        <?php endif; ?>
                     </div>
                 </div>
 
@@ -410,62 +398,6 @@ function renderCatalogFilterTypeIcon(string $type): string {
                         <button type="button" class="csegment-chip" data-segment="utility" aria-pressed="false">ЖКХ</button>
                     </div>
                 </div>
-
-                <!-- 3. Цена (двухползунковый диапазон либо статус «По запросу») -->
-                <div class="cfilter-card cfilter-card--price">
-                    <div class="cfilter-card__label">
-                        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                            <ellipse cx="10" cy="5.5" rx="6.2" ry="2.4" stroke="currentColor" stroke-width="1.5"/>
-                            <path d="M3.8 5.5V10c0 1.3 2.8 2.4 6.2 2.4s6.2-1.1 6.2-2.4V5.5" stroke="currentColor" stroke-width="1.5"/>
-                            <path d="M3.8 10v4.5c0 1.3 2.8 2.4 6.2 2.4s6.2-1.1 6.2-2.4V10" stroke="currentColor" stroke-width="1.5"/>
-                        </svg>
-                        <span>Цена</span>
-                    </div>
-
-                    <?php if ($priceFilterInteractive): ?>
-                    <div class="cprice-range"
-                         id="catalogPriceFilter"
-                         data-enabled="1"
-                         data-min="<?= (int)$sliderMinBound ?>"
-                         data-max="<?= (int)$sliderMaxBound ?>">
-                        <div class="cprice-range__track-wrap">
-                            <div class="cprice-range__rail"></div>
-                            <div class="cprice-range__fill" id="catalogPriceFill"></div>
-                            <input type="range"
-                                   id="catalogPriceMin"
-                                   class="cprice-range__input"
-                                   min="<?= (int)$sliderMinBound ?>"
-                                   max="<?= (int)$sliderMaxBound ?>"
-                                   step="5000"
-                                   value="<?= (int)$sliderMinBound ?>"
-                                   aria-label="Минимальная цена">
-                            <input type="range"
-                                   id="catalogPriceMax"
-                                   class="cprice-range__input"
-                                   min="<?= (int)$sliderMinBound ?>"
-                                   max="<?= (int)$sliderMaxBound ?>"
-                                   step="5000"
-                                   value="<?= (int)$sliderMaxBound ?>"
-                                   aria-label="Максимальная цена">
-                        </div>
-                        <div class="cprice-range__labels">
-                            <span id="catalogPriceMinLabel">от <?= number_format($sliderMinBound > 0 ? $sliderMinBound : 10000, 0, '.', ' ') ?> ₽</span>
-                            <span id="catalogPriceMaxLabel">до <?= number_format($sliderMaxBound, 0, '.', ' ') ?> ₽</span>
-                        </div>
-                    </div>
-                    <?php else: ?>
-                    <div class="cprice-range cprice-range--request" id="catalogPriceFilter" data-enabled="0">
-                        <div class="cprice-range__track-wrap" aria-hidden="true">
-                            <div class="cprice-range__rail"></div>
-                            <div class="cprice-range__fill cprice-range__fill--full"></div>
-                        </div>
-                        <div class="cprice-range__labels">
-                            <span>По запросу</span>
-                            <span class="cprice-range__note">расчёт КП под объект</span>
-                        </div>
-                    </div>
-                    <?php endif; ?>
-                </div>
             </section>
 
             <!-- Сетка 3x2 карточек оборудования -->
@@ -481,13 +413,12 @@ function renderCatalogFilterTypeIcon(string $type): string {
                     }
                     $slug = trim((string)($pItem['slug'] ?? ''));
                     $detailHref = $slug !== '' ? ('/products.php?product=' . rawurlencode($slug)) : '#';
-                    $hasPriceAttr = ($showPrice && $pItem['numeric_price'] !== null);
+                    $hasPrice = ($showPrice && $pItem['numeric_price'] !== null);
                 ?>
                 <article class="catalog-item-card"
                          data-category="<?= e($catSlug) ?>"
                          data-resources="<?= e(implode(',', $pItem['resource_types'] ?? [])) ?>"
                          data-segments="<?= e(implode(',', $pItem['segments_list'] ?? [])) ?>"
-                         <?= $hasPriceAttr ? ('data-price="' . e((string)((int)$pItem['numeric_price'])) . '"') : '' ?>
                          <?= $shouldShowInitial ? '' : 'hidden' ?>>
                     <div class="catalog-item-card__top">
                         <a href="<?= e($detailHref) ?>" class="catalog-item-card__photo" tabindex="-1" aria-hidden="true">
@@ -520,7 +451,7 @@ function renderCatalogFilterTypeIcon(string $type): string {
 
                     <div class="catalog-item-card__footer">
                         <div class="catalog-item-card__price">
-                            <?php if ($hasPriceAttr): ?>
+                            <?php if ($hasPrice): ?>
                                 <span class="catalog-item-card__price-from">от</span>
                                 <strong><?= number_format((float)$pItem['numeric_price'], 0, '.', ' ') ?> ₽</strong>
                             <?php else: ?>
@@ -528,16 +459,16 @@ function renderCatalogFilterTypeIcon(string $type): string {
                             <?php endif; ?>
                         </div>
 
+                        <?php if ($showForm): ?>
                         <button type="button"
-                                class="catalog-cart-btn open-kp-modal"
+                                class="catalog-request-btn open-kp-modal"
                                 data-product="<?= e((string)$pItem['name']) ?>">
                             <svg viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                                <circle cx="7.2" cy="15" r="1.3" fill="currentColor"/>
-                                <circle cx="13.5" cy="15" r="1.3" fill="currentColor"/>
-                                <path d="M2 3h2.2l1.6 8.2a1.2 1.2 0 0 0 1.2 1h6.6a1.2 1.2 0 0 0 1.2-.9L16 5.5H4.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                                <path d="M2 4h14v10H2z M2 4l7 6 7-6" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
                             </svg>
-                            <span>В корзину</span>
+                            <span>Запросить КП</span>
                         </button>
+                        <?php endif; ?>
                     </div>
                 </article>
                 <?php endforeach; ?>
@@ -567,12 +498,13 @@ function renderCatalogFilterTypeIcon(string $type): string {
         <?php endif; ?>
     </main>
 
+    <?php if ($showForm): ?>
     <!-- Модальное окно заказа оборудования / запроса КП (сохраняет заявку в product_requests) -->
     <div id="kpModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="kpModalHeading">
         <div class="modal-content">
             <button type="button" class="close-modal" aria-label="Закрыть окно">&times;</button>
             <div class="modal-header">
-                <h3 id="kpModalHeading">Оформление заказа / запрос КП</h3>
+                <h3 id="kpModalHeading">Запрос коммерческого предложения</h3>
                 <p id="modalProductName">Товар: <?= e($productData['name'] ?? '') ?></p>
             </div>
             <form id="kpForm" class="modal-form" action="/products.php" method="POST">
@@ -615,6 +547,7 @@ function renderCatalogFilterTypeIcon(string $type): string {
                 <div class="custom-checkbox-wrapper">
                     <label class="custom-checkbox-label" for="kp_agreement">
                         <input type="checkbox" id="kp_agreement" name="agreement" value="1" checked required>
+                        <span class="checkmark" aria-hidden="true"></span>
                         <span class="label-text">Я согласен с <a href="/privacy.php" target="_blank" rel="noopener noreferrer">политикой конфиденциальности</a> *</span>
                     </label>
                 </div>
@@ -624,6 +557,7 @@ function renderCatalogFilterTypeIcon(string $type): string {
             </form>
         </div>
     </div>
+    <?php endif; ?>
 
     <?php require_once __DIR__ . '/includes/footer.php'; ?>
     <script src="/assets/js/products.js?version=<?= e($version_code) ?>"></script>
